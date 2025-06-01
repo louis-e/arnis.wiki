@@ -9,6 +9,9 @@ The generation process starts from the frontend and passes through multiple Rust
 ## Sequence Diagram
 ![image](https://github.com/user-attachments/assets/3713fb99-616e-4a36-82d0-35bf9c774f07)
 
+<details>
+<summary>Click to expand Sequence Diagram (PlantUML)</summary>
+
 ```plantuml
 @startuml
 title Arnis World Generation Workflow (Technical)
@@ -68,3 +71,47 @@ Element processing includes:
 Each calls WorldEditor to place blocks.
 end note
 @enduml
+```
+
+</details>
+
+
+## Detailed Processing Pipeline
+
+The raw data obtained from the API includes each element (buildings, walls, fountains, farmlands, etc.) with its respective corner coordinates (nodes) and descriptive tags.
+When you run Arnis, the following steps are performed automatically to generate a Minecraft world:
+
+### 1. Fetching Data from the Overpass API
+
+The script retrieves geospatial data for the desired bounding box from the Overpass API.
+
+### 2. Parsing Raw Data
+
+The raw data is parsed to extract essential information like **nodes, ways, and relations**.  
+- Nodes are converted into Minecraft coordinates.  
+- Relations are handled similarly to ways, ensuring all relevant elements are processed correctly.  
+- Relations and ways cluster several nodes into one specific object.
+
+### 3. Prioritizing and Sorting Elements
+
+The elements (nodes, ways, relations) are sorted by priority to establish a **layering system**, which ensures that certain types of elements (e.g., entrances and buildings) are generated in the correct order to avoid conflicts and overlapping structures.
+
+### 4. Generating Minecraft World
+
+The Minecraft world is generated using a series of **element processors**:
+
+- `generate_buildings`
+- `generate_highways`
+- `generate_landuse`
+- *etc.*
+
+These processors interpret the tags and nodes of each element to place the appropriate blocks in the Minecraft world. They are documented at the [Element Processors Wiki page](https://github.com/louis-e/arnis/wiki/Element-Processors).
+
+### 5. Generating Ground Layer
+
+A **ground layer** is generated based on the provided **scale factors**, to provide a base for the entire Minecraft world.  
+This step ensures all areas have an appropriate foundation (e.g., grass and dirt layers).
+
+### 6. Saving the Minecraft World
+
+Finally, all modified chunks are saved back to the **Minecraft region files**.
