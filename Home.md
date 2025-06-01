@@ -6,6 +6,14 @@ The goal of this wiki is to provide deeper insight into the technical decisions 
 
 > 📌 This page is a work in progress. Over time, more technical details, diagrams, and examples will be added here.
 
+
+## 🎯 Project Vision
+Arnis aims to generate detailed and accurate Minecraft Java Edition worlds that reflect real-world geography and architecture using OpenStreetMap data.
+
+1. **The project** aims to handle large-scale geospatial data efficiently, producing rich and immersive environments. It emphasizes maintaining an open-source and free-to-use model.
+2. **The interface** should provide a user-friendly experience while keeping customization options. Cross-platform compatibility is targeted for Windows, macOS, and Linux.
+3. **The codebase** is structured with a modular architecture to facilitate easy maintenance and the addition of new features. Development prioritizes a balance between memory and performance optimization to ensure efficient processing.
+
 ## What to Expect
 
 - 📚 **Architecture & Modules** – Learn how Arnis is structured internally and how the main components interact.
