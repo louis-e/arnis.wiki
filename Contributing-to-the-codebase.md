@@ -17,6 +17,7 @@ Not sure what to work on? Here's a list of open issues - pick any item from belo
 
 - [ ] Fix compilation for Mac
 - [ ] Fix coastal cities generation duration time (`water_areas.rs`)
+- [ ] Support OSM files as data input
 - [ ] Rotate maps ([#97](https://github.com/louis-e/arnis/issues/97))
 - [ ] Add support for older Minecraft versions (<= 1.16.5) ([#124](https://github.com/louis-e/arnis/issues/124), [#137](https://github.com/louis-e/arnis/issues/137))
 - [ ] Mapping real coordinates to Minecraft coordinates ([#29](https://github.com/louis-e/arnis/issues/29))
