@@ -42,8 +42,8 @@ When selecting a world, click on **"Select existing world"** and choose a direct
 
 ### What Minecraft version should I use?
 
-Please use **Minecraft 1.21.4** for best results.  
-Versions **1.16.5 and below** are currently not supported (but work is ongoing).
+Minecraft version 1.16.5 and below is currently not supported.
+For the best results, please use the newest Minecraft version.
 
 ### The generation finished, but there's nothing in the world!
 
