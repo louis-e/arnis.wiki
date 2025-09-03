@@ -50,6 +50,10 @@ For the best results, please use the newest Minecraft version.
 1. Teleport to the generation starting point: `/tp 0 0 0`.  
 2. If still empty, try moving into the **positive X** and **positive Z** directions — the area may be offset.
 
+### Why does Windows Defender SmartScreen warn me about an unrecognized app when opening Arnis?
+
+This is because the application is not signed. Signatures are a way to confirm with a third party issuer that programs are not malicious. However, signing an application is quite expensive and not feasible for me since I work on this project for free. This is why Microsoft Defender automatically warns everyone with this screen. You can safely click on 'Run anyway' if you downloaded Arnis from this Github page and not from any other fake website.
+
 ## ⚙️ Generation Settings
 
 ### What features are in the world generation settings?
