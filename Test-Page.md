@@ -1,1 +1,0 @@
-This is a test. Why does github show me editing buttons and new page buttons?
