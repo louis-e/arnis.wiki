@@ -20,9 +20,9 @@ So a way tagged `building=yes` and `amenity=school` is built by the buildings pr
 
 ### Order
 
-Before processing, all elements are sorted (`osm_parser::get_priority`): entrances first, then buildings, highways, waterways, water, barriers and everything else. Masts, antennas and chimneys come last, because they stand on the roof they're mapped on and need the building to be there first.
+Before processing, all elements are sorted (`osm_parser::sort_by_priority`): entrances first, then buildings, highways, waterways, water, barriers and everything else. Masts, antennas and chimneys come after that, because they stand on the roof they're mapped on and need the building to be there first. Land use goes last of all, so broad areas like meadows or farmland only fill in around the more specific things inside them. A parking lot keeps its outline instead of the meadow around it painting over it. The CLI and the GUI use the same order.
 
-Since a block is normally only placed where nothing is yet (see [WorldEditor](WorldEditor-System#who-wins-when-two-things-want-the-same-block)), the order decides who wins. On top of that, ground-filling areas like parks, land use and natural areas are sorted by size, smallest first. That way a small lawn inside a big residential area keeps its grass instead of being painted over.
+Since a block is normally only placed where nothing is yet (see [WorldEditor](WorldEditor-System#who-wins-when-two-things-want-the-same-block)), the order decides who wins. On top of that, the ground-filling areas (land use, natural areas, parks and other leisure areas, squares) swap places among themselves so the smallest goes first. That way a small lawn inside a big square keeps its grass instead of being paved over.
 
 ### Shared lookups
 

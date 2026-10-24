@@ -59,7 +59,7 @@ One dependency goes across: the elevation thread waits for the OSM data before i
 ## 3. Merging, sorting and filtering
 
 1. Overture heights are applied to OSM buildings that have none, then the Overture footprints that don't overlap an OSM building are added.
-2. All elements are sorted by `get_priority`, which decides who wins a contested block (see [Element Processors](Element-Processors#order)).
+2. All elements are sorted by `sort_by_priority`, which decides who wins a contested block (see [Element Processors](Element-Processors#order)).
 3. The OSM data corrects the land cover: OSM water becomes water, roads and buildings on the shore become land, bridges stop being land in the middle of rivers.
 4. The mode filter (`mode_filter.rs`) drops what the generation mode doesn't want, e.g. buildings and roads in *Terrain only*.
 5. Map transformations and the rotation are applied, and the spawn point is converted to block coordinates.
