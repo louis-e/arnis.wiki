@@ -113,7 +113,7 @@ For Java, each chunk gets biomes in 4 × 4 cells from the land cover, climate, e
 
 ## Trees
 
-By default trees come from bundled tree packs: more than 2400 hand-built tree models (Sponge `.schem` files) grouped by region, e.g. Europe, eastern and western North America, South America, Africa, Asia and Australia. The pack is picked from the ecoregion of the area. In mountains, lowland species turn into conifers more than 450 m above the lowest point of the area.
+By default trees come from bundled tree packs: more than 3,500 hand-built tree models (Sponge `.schem` files) grouped by region, e.g. Europe, eastern and western North America, South America, Africa, Asia and Australia. The pack is picked from the ecoregion of the area. In mountains, lowland species turn into conifers more than 450 m above the lowest point of the area.
 
 - **Real Tree Cover** (`--canopy-height`, on by default) uses the Meta/WRI global canopy height map. It decides where trees stand, and the tree that's picked is about as tall as the measured canopy. A `height` tag in OSM always wins.
 - **Max Tree Size** limits the height of the models. A tree that's too big is swapped for a smaller species from the same region.

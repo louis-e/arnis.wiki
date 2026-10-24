@@ -25,13 +25,13 @@ flowchart TD
     N --> O["Save: map item, data packs, resource pack, preview"]
 ```
 
-The console output follows the same steps: `[1/7] Downloading data`, `[2/7] Parsing data`, `[3/7] Fetching elevation`, `[4/7] Processing data` and `Transforming map`, `[5/7] Generating area`, `[6/7] Generating ground` and `[7/7] Saving world`. Steps 1 and 3 actually run at the same time, and with tiles, 5 and 6 happen inside each tile.
+The console output follows the same steps: `[1/7] Fetching data`, `[2/7] Parsing data`, `[3/7] Fetching elevation`, `[4/7] Transforming map` and `Processing data`, `[5/7] Generating area`, `[6/7] Generating ground` and `[7/7] Saving world`. Steps 1 and 3 actually run at the same time, and with tiles, 5 and 6 happen inside each tile.
 
 ## Where it starts
 
 `main.rs` decides between the two modes: without arguments the GUI starts, with arguments the command line mode (`run_cli`) runs. The GUI is a [Tauri 2](https://tauri.app) app. The frontend is plain HTML, CSS and JavaScript in `src/gui/`, and it talks to Rust through the `gui_*` commands in `gui.rs`. `gui_start_generation` builds the same `Args` struct the command line parses and runs the same pipeline on a worker thread, so both modes behave the same.
 
-`args.rs` holds every setting. `apply_body_defaults` (Moon and Mars, blueprint mode) and `validate_args` are shared by the CLI and the GUI, so the two can't disagree about what's allowed. Progress is reported through `progress.rs`, which sends events to the GUI. In a CLI build it's replaced by functions that do nothing.
+`args.rs` holds every setting. `apply_body_defaults` (Moon and Mars, blueprint mode) is shared by the CLI and the GUI, so they agree on what those modes turn off. `validate_args` checks the command line flags, and the GUI checks the scale and terrain height itself, since it builds `Args` directly. Progress is reported through `progress.rs`, which sends events to the GUI. In a CLI build it's replaced by functions that do nothing.
 
 Before anything is downloaded, Arnis checks the area size and the free disk space, creates the world folder (or prepares the [One World](One-World)) and sets the build height for the run.
 

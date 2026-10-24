@@ -23,7 +23,7 @@ What gets built from the map data.
 
 | Setting | What it does | CLI |
 | --- | --- | --- |
-| Generation Mode | *Objects + Terrain* (default): buildings, roads and nature on real elevation. *Objects only*: the same on flat ground. *Terrain only*: real elevation with water and nature, but no buildings or roads. Towns and fields turn back into the natural cover around them. *Blueprint*: roads, rails, water and nature, with every building drawn as a light blue outline on the ground so you can build it yourself. | `--mode geo-terrain\|geo-only\|terrain-only\|blueprint` |
+| Generation Mode | *Objects + Terrain* (default): buildings, roads and nature on real elevation. *Objects only*: the same on flat ground. *Terrain only*: real elevation with water and nature, but no buildings or roads. *Blueprint*: roads, rails, water and nature, with every building drawn as a light blue outline on the ground so you can build it yourself. In both of these, towns and fields turn back into the natural cover around them. | `--mode geo-terrain\|geo-only\|terrain-only\|blueprint` |
 | Additional Buildings | Adds building footprints from [Overture Maps](Data-Sources#overture-maps) where OpenStreetMap has none, and fills in heights for OSM buildings that don't have any. Helps a lot in areas that are badly mapped, but can occasionally add a false positive from satellite detection. On by default. | `--overture false` turns it off |
 | 3D Models & Props | Famous landmarks as real 3D models, plus bundled props like cars on parking lots, boats, cranes, excavators and planes. Fountains, lighthouses and wind turbines are props too, so they're gone when this is off. On by default. | `--no-3d` turns it off |
 | Interior Generation | Rooms, furniture and loot chests inside buildings, furnished by what the building is used for (flats, shops, schools, offices, churches and so on). Off by default because it's slower. | `--interior` |
@@ -96,7 +96,7 @@ Options for mods, compatibility and experiments. Most worlds never need them.
 
 | Setting | What it does | CLI |
 | --- | --- | --- |
-| Extend build height | Installs a data pack that raises the build height so mountains fit at 1:1. Java 1.21.4+ gets Y -2032 to 2031, Bedrock 1.21.40+ goes up to Y 511. Both are experimental: Minecraft asks about "Experimental Features" on the first load, and the world can't be uploaded to Realms. | `--disable-height-limit` |
+| Extend build height | Raises the build height with a bundled pack (a data pack on Java, a behaviour pack on Bedrock) so mountains fit at 1:1. Java 1.21.4+ gets Y -2032 to 2031, Bedrock 1.21.40+ goes up to Y 511. Both are experimental: Minecraft asks about "Experimental Features" on the first load, and the world can't be uploaded to Realms. | `--disable-height-limit` |
 | Legacy terrain | Uses the older, coarser AWS Terrain Tiles elevation (about 30 m) instead of Mapterhorn. Meant as a fallback when the default elevation download fails or gets stuck. | `--aws-only-elevation` |
 | Bake lighting | Precomputes the light in every chunk, so distant chunks render lit in LOD mods like Voxy or Chunky without you visiting them first. Slower. | `--bake-lighting` |
 | Pre-generate Voxy LOD | Writes the [Voxy](https://github.com/MCRcortex/voxy) LOD cache together with the world, so distant terrain renders on your first join instead of needing `/voxy import current`. Turns on Bake lighting. Java only. | `--voxy-lod` |

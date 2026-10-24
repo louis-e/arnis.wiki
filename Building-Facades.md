@@ -1,6 +1,6 @@
 # Building Facades
 
-Normally Arnis builds walls from blocks, with the material and colour from the map data or from the regional style. Building facades go a step further and put photographs on the walls. There are two sources, and you pick one of them under *Settings > Building Facades > Facade Source*:
+Normally Arnis builds walls from blocks, with the material and colour from the map data or from the regional style. With building facades, Arnis puts photos on the walls instead. There are two sources, and you pick one of them under *Settings > Building Facades > Facade Source*:
 
 | | Preset | Mapillary |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ In [One World](One-World) mode Mapillary facades are always built as blocks, sin
 
 ### How it works
 
-`src/mapillary/` is a Rust port of a Python prototype (`tools/facade_lab`). Very roughly:
+`src/mapillary/` is a Rust port of a Python prototype, [orthofacade](https://github.com/louis-e/orthofacade). Very roughly:
 
 1. **Fetch**: the building footprints, and the metadata, 3D reconstructions and thumbnails of the photos around them.
 2. **Align**: OSM outlines and Mapillary imagery drift apart by a few metres. The reconstructed point cloud is registered against the footprints, and the real wall plane is fitted from it.

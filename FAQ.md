@@ -61,7 +61,7 @@ If it still doesn't start, try the command line mode, e.g. `arnis-windows.exe --
 
 ### Why does Windows warn me about an unrecognized app?
 
-Newer releases are code signed for free through the [SignPath Foundation](https://signpath.org/). Releases up to v3.3.0 weren't signed, and Windows SmartScreen warns about unsigned apps it doesn't know yet. You can safely click *More info* and *Run anyway* if you downloaded Arnis from GitHub or arnismc.com.
+Releases up to v3.3.0 aren't code signed, and Windows SmartScreen warns about unsigned apps it doesn't know yet. From the next release on, the Windows executable is signed for free through the [SignPath Foundation](https://signpath.org/). You can safely click *More info* and *Run anyway* if you downloaded Arnis from GitHub or arnismc.com.
 
 ### macOS says the app can't be verified
 

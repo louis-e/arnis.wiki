@@ -1,18 +1,18 @@
 # Contributing to the codebase
 
-Arnis is open source and contributions of every size are welcome, whether it's a bug fix, a new OSM tag, better performance, a translation or documentation. Fork the repository, make your changes on a branch and open a pull request. After your pull request is merged, I take care of creating the releases that include your changes.
+Arnis is open source and every contribution is welcome, big or small. Fork the repository, make your changes on a branch and open a pull request. After your pull request is merged, I take care of creating the releases that include your changes.
 
 If you plan something bigger, open an issue or ask on [Discord](https://discord.gg/mA2g69Fhxq) first, so we can talk about it.
 
 ## What we care about
 
-Please keep these in mind when you contribute:
+A few things matter to me, so please keep them in mind:
 
-- **Modularity**: data fetching, processing and world generation stay cleanly separated into their own modules.
-- **Performance**: generation should stay fast and memory friendly. Large areas are processed in parallel tiles and streamed to disk, so new code must not undo that.
-- **Documentation**: the code explains itself with clear names and comments that say *why* something is done.
-- **User friendliness**: the app should be easy to use for people who just want their hometown in Minecraft.
-- **Cross-platform**: Windows, macOS and Linux all need to work.
+- Data fetching, processing and world generation stay in their own modules.
+- Generation stays fast and memory friendly. Large areas are processed in parallel tiles and streamed to disk, so new code must not undo that.
+- Clear names, and comments that explain *why* something is done.
+- The app stays simple for people who just want their hometown in Minecraft.
+- Windows, macOS and Linux all need to work.
 
 ## Building Arnis
 
@@ -73,13 +73,11 @@ A few rules that aren't obvious at first but matter a lot:
 
 ## Translations
 
-The GUI texts live in `src/gui/locales/`, one JSON file per language. `en-US.json` is the reference with every key. To add a language, copy it, translate the values and open a pull request. Please only submit languages you speak, half translated files are hard to review.
+The GUI texts live in `src/gui/locales/`, one JSON file per language. `en.json` is the reference with every key, and it's also what the app falls back to. To add a language, copy it, translate the values, add an `<option>` for it to the language dropdown in `src/gui/index.html` and open a pull request. Please only submit languages you speak, half translated files are hard to review.
 
 ## Testing your changes in a world
 
 Unit tests cover a lot, but for anything visual you'll want to generate a small area and look at it in Minecraft. Pick an area where the feature you're working on is actually mapped, keep it small so you can iterate quickly, and check it with terrain on and off.
-
-`tools/building_lab` contains Python tools to render any Java world to PNG from any camera angle and to compare Arnis buildings against a reference world. See its README if you want to use it.
 
 ## Looking for something to work on?
 

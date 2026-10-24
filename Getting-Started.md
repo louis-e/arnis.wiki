@@ -45,7 +45,7 @@ Next to the area selection, the map toolbar has a few more tools:
 - **Spawn point**: click where players should start. Without it, Java worlds spawn at the corner of the area.
 - **Rotation angle**: draw a line along a street and the world gets rotated so that street lines up with the block grid.
 - **Clear selection**: removes the area and the spawn point.
-- **3D terrain preview**: shows the terrain of the selected area in 3D before you generate, with land cover and buildings on top. Works for areas up to 500 km² on Earth.
+- **3D terrain preview**: shows the terrain of the selected area in 3D before you generate, with land cover and buildings on top. Works for areas up to 500 km² on Earth, the buildings show up to 10 km².
 - **World preview**: after a generation, lays a top-down image of the generated world over the map.
 - **Earth / Moon / Mars**: switches the planet. The Moon and Mars are generated from NASA elevation data at a fixed scale and have no buildings, since there's no map data for them.
 

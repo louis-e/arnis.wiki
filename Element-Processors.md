@@ -95,7 +95,7 @@ The sea isn't drawn from `natural=coastline`, it comes from the land cover data.
 | `emergency.rs` | fire hydrants |
 | `advertising.rs` | billboards, advertising columns, flags and poster boxes |
 | `tourisms.rs` | information boards |
-| `doors.rs` | a door at standalone `door`/`entrance` nodes (entrances on building outlines are built by `buildings.rs`) |
+| `doors.rs` | a door at `door`/`entrance` nodes on the ground floor (`buildings.rs` also plans the entrances on its outlines) |
 | `blueprint.rs` | building outlines in blueprint mode |
 | `signage.rs` | readable signs, see below |
 
@@ -112,7 +112,7 @@ Plenty of tags still don't build anything, e.g. most `tourism=*` values (hotels,
 Some objects are better as a real 3D model than built from their OSM outline. `src/models_3d/` runs three pipelines in this order, and the element (plus the buildings inside its footprint) is skipped by the normal processors when a model replaces it:
 
 1. **3DMR**: elements with a `3dmr=*` tag get their model from the [3D Model Repository](https://3dmr.eu).
-2. **Wikidata**: elements whose `wikidata=*` ID is in a bundled index of about 150 landmarks with a 3D model on Wikimedia Commons (Statue of Liberty, Christ the Redeemer, Big Ben and many more). Only permissively licensed models are used.
+2. **Wikidata**: elements whose `wikidata=*` ID is in a bundled index of about 150 landmarks with a 3D model, mostly from Wikimedia Commons plus a few curated ones hosted by Arnis (Statue of Liberty, Christ the Redeemer, Big Ben and many more). Only permissively licensed models are used.
 3. **Archetypes**: generic models hosted by Arnis, e.g. for big stadiums.
 
 The models (glTF or STL) are voxelized into blocks and sized from a curated height, the OSM `height` or the footprint. Tall landmarks also tell the terrain to leave room at the top of the world.
@@ -126,7 +126,7 @@ The models (glTF or STL) are voxelized into blocks and sized from a curated heig
 - **Basic**: street name signs at junctions of named streets, speed limit signs and route shields, no entry, stop and give way signs, station, tram and bus stop signs, metro entrances, billboards and advertising posters, information boards (some with a rendered map of the area), memorial plaques and small pictograms on ATMs, hydrants and the like.
 - **Full** adds shop and business name plates, house numbers and crossing signs.
 
-The look follows the region of the area: blue street signs in Germany, Austria and Switzerland, green ones and "SPEED LIMIT" plates in North America, mph in the UK and the US, and so on. A world can hold up to 30,000 sign maps. If an area needs more, house numbers and name plates are dropped first.
+The look follows the region of the area: blue street signs in Germany, Austria and Switzerland, green ones in North America with "SPEED LIMIT" plates in the US and "MAXIMUM" plates in Canada, mph in the UK and the US, and so on. A world can hold up to 30,000 sign maps. If an area needs more, house numbers and name plates are dropped first.
 
 ## Adding a new processor
 

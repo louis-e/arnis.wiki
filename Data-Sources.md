@@ -38,7 +38,7 @@ On the command line, `--file` reads OSM data from a local `.osm`/`.xml` file or 
 
 ## Overture Maps
 
-[Overture Maps](https://overturemaps.org) publishes building footprints from several sources, including machine learning detection from satellite images (Microsoft, Google Open Buildings, Esri). In places where few buildings are mapped in OSM (rural Africa or parts of Asia for example), this makes a huge difference.
+[Overture Maps](https://overturemaps.org) publishes building footprints from several sources, including machine learning detection from satellite images (Microsoft, Google Open Buildings, Esri). In places where few buildings are mapped in OSM (rural Africa or parts of Asia for example), this helps a lot.
 
 Arnis uses it in two ways:
 

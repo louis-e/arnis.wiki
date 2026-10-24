@@ -1,6 +1,6 @@
 # Gameplay Extras
 
-Arnis can do more than place blocks. The gameplay extras bring the world to life with a data pack that ships inside the world: cars and trains that move, traffic lights that switch, an advancement tab for the places in your area and even a zombie outbreak.
+The gameplay extras are a data pack that Arnis puts into the world: cars and trains that move, traffic lights that switch, an advancement tab for the places in your area and even a zombie outbreak.
 
 All extras are **off by default**. Turn them on under *Settings > Gameplay*, or with the flags below on the [command line](Command-Line-Usage#gameplay-extras).
 
