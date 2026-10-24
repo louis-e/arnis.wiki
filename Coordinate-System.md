@@ -1,204 +1,93 @@
-# Coordinate Systems in Arnis
+# Coordinate System
 
-This document provides a comprehensive technical overview of the coordinate system implementation in Arnis. The coordinate system is fundamental to the entire project as it handles the transformation between real-world geographic coordinates and Minecraft's block-based world.
+Arnis works with two kinds of coordinates: geographic ones (latitude and longitude) for everything that comes from the map data, and block coordinates (X and Z) for everything in the Minecraft world. This page explains both, how one is turned into the other, and what rotation and One World change about that.
 
-## Overview
+## Directions
 
-Arnis uses a modular approach to coordinate systems, with the current implementation focusing on a Cartesian XZ coordinate system that maps directly to Minecraft's coordinate space. The system is designed to be extensible and provides robust handling for:
+Arnis follows Minecraft's conventions:
 
-- Points in 2D space (X and Z coordinates)
-- Vectors between points
-- Bounding boxes for defining areas
+- **X** increases towards the **east**
+- **Z** increases towards the **south**, so north is negative Z
+- **Y** is the height
 
-## Architecture
-
-The coordinate system is organized in a hierarchical module structure:
+## The types
 
 ```
-coordinate_system/
-├── mod.rs                 // Main module declaration
-└── cartesian/             // Cartesian implementation
-    ├── mod.rs             // Cartesian module exports
-    ├── xzpoint.rs         // Point representation
-    ├── xzvector.rs        // Vector representation
-    └── xzbbox/            // Bounding box implementation
-        ├── mod.rs         // Bounding box exports
-        ├── rectangle.rs   // Rectangle implementation
-        └── xzbbox_enum.rs // Bounding box enum wrapper
+src/coordinate_system/
+├── geographic/
+│   ├── llpoint.rs       LLPoint: a latitude/longitude pair
+│   └── llbbox.rs        LLBBox: a geographic bounding box
+├── cartesian/
+│   ├── xzpoint.rs       XZPoint: a block position (i32 x, z)
+│   ├── xzvector.rs      XZVector: a displacement (i32 dx, dz)
+│   └── xzbbox/          XZBBox: a block bounding box
+└── transformation.rs    CoordTransformer: LLPoint to XZPoint
+src/projection/          the Web Mercator projection
+src/map_transformation/  operations on the finished XZ data (translate, rotate)
 ```
 
-## Key Components
+**`LLPoint`** and **`LLBBox`** are validated on creation, so an invalid latitude, a NaN or a box with min and max swapped can't get any further. `LLBBox::from_str` parses the `min_lat,min_lng,max_lat,max_lng` format of `--bbox` (spaces work as separators too). `area_km2()` gives the rough size of the area, which is used for the size warnings.
 
-### XZPoint
+**`XZPoint`** and **`XZVector`** are small `i32` pairs with the usual arithmetic: point plus vector gives a point, point minus point gives a vector.
 
-`XZPoint` represents a discrete point in Minecraft's XZ plane:
+**`XZBBox`** is an enum with a single variant for now, `XZBBox::Rect(XZBBoxRect)`, so other shapes could be added later. The useful parts are `contains(&XZPoint)`, `min_x()`, `max_x()`, `min_z()` and `max_z()`, and moving it with `+`/`-` and an `XZVector`. It's created with `rect_from_xz_lengths` (a box starting at 0,0) or `rect_from_min_max`.
 
-```rust
-pub struct XZPoint {
-    pub x: i32,
-    pub z: i32,
-}
-```
+## From latitude and longitude to blocks
 
-#### Features
+`CoordTransformer` in `transformation.rs` does the conversion. There are two modes, picked with `--projection`.
 
-- **Creation**: `XZPoint::new(x, z)` constructs a new point
-- **Display**: Implements `fmt::Display` for human-readable output
-- **Operations**: Supports addition/subtraction with vectors:
-  - `point + vector -> point`
-  - `point - vector -> point`
-  - `point - point -> vector`
+### Local (default)
 
-#### Usage Examples
+The north-west corner of the area is placed at block 0,0 and the area extends towards positive X (east) and Z (south).
 
-```rust
-// Create a new point
-let p1 = XZPoint::new(10, 20);
+1. The real size of the area is measured with the haversine formula: the north-south distance between the min and max latitude, and the east-west distance between the min and max longitude at the average latitude.
+2. Both are multiplied by the world scale. At scale 1.0 one block is one metre. This gives the size of the `XZBBox`.
+3. Every point is then placed by linear interpolation within the box: its longitude decides X, its latitude decides Z (flipped, because north is negative Z).
 
-// Vector arithmetic
-let v = XZVector { dx: 5, dz: -3 };
-let p2 = p1 + v;  // Results in XZPoint { x: 15, z: 17 }
+This is simple and exact enough for the area sizes Arnis is used for. Every generation starts at 0,0, so two separate worlds don't line up with each other.
 
-// Difference between points
-let v2 = p2 - p1;  // Results in XZVector { dx: 5, dz: -3 }
-```
+### Web Mercator
 
-### XZVector
+With `--projection web_mercator` the world is placed in a Web Mercator frame (`src/projection/web_mercator.rs`) centred on the area, so the centre of the area is at block 0,0. Both axes use the scale at the origin latitude, so a block is exactly `1 / scale` metres at that latitude. Further north or south the real size drifts slowly, by about 2% per 100 km at mid-latitudes. Area edges are snapped to whole blocks.
 
-`XZVector` represents a displacement in the XZ plane:
+[One World](One-World) always uses this mode, with the frame stored in the world. Its origin is the centre of the first area and every later area is snapped outwards to whole chunks in the same frame, which is why separate generations line up exactly.
 
-```rust
-pub struct XZVector {
-    pub dx: i32,
-    pub dz: i32,
-}
-```
+### Scale
 
-#### Features
+The world scale is the number of blocks per real metre: 1.0 is real size, 0.5 makes everything half as wide. The CLI accepts 0.05 to 4.0. Below 0.3, buildings and roads can't be represented anymore (a road would be at least 10 m wide, a building a 1 × 1 pillar), so OSM objects are skipped and only terrain and land cover are generated.
 
-- **Display**: Implements `fmt::Display` for human-readable output
-- **Operations**: Supports vector arithmetic:
-  - `vector + vector -> vector`
-  - `vector - vector -> vector`
+The Moon and Mars use their own fixed scale (one block is 200 m on the Moon and 500 m on Mars). The distance formula always uses Earth's radius, but since that error is the same factor on both axes, it's simply folded into the scale and the rest of the code doesn't need to know which planet it's on.
 
-#### Usage Examples
+Height is a separate story, see [Ground Generation](Ground-Generation).
 
-```rust
-// Create vectors
-let v1 = XZVector { dx: 5, dz: 10 };
-let v2 = XZVector { dx: 3, dz: 4 };
+## Map transformations
 
-// Vector addition
-let sum = v1 + v2;  // Results in XZVector { dx: 8, dz: 14 }
+After parsing, the elements and the bounding box can be changed by a list of operations in `src/map_transformation/`. They're defined as JSON, with two kinds so far:
 
-// Vector subtraction
-let diff = v1 - v2;  // Results in XZVector { dx: 2, dz: 6 }
-```
+- **translate**: move everything by a vector (`"type": "vector"`) or drag one point onto another (`"type": "startend"`)
+- **rotate**: turn everything around the centre of the area
 
-### XZBBox
+The list that's compiled in (`tests/map_transformation/example_transformations.json`) moves the map by 2000,2000 and drags it back to 0,0, so it does nothing by default. It's mainly there as a framework and for tests. If you want to use it, keep in mind that the translate operations only move nodes and ways so far, not relations.
 
-`XZBBox` defines a bounding box in the XZ plane. Currently implemented as a rectangle, but designed for extension to other shapes:
+### Rotation
 
-```rust
-pub enum XZBBox {
-    Rect(XZBBoxRect),
-}
-```
+`--rotation` (or the rotation tool in the GUI) turns the world clockwise by up to 90 degrees in either direction, e.g. so a city's main street grid lines up with the block grid. `rotate_world` rotates the elements, the bounding box and the elevation and land cover grids around the centre of the area. The rotated grids are smoothed a little to hide the jagged edges the rotation causes, and the ground pass skips everything outside the original area, so the rotated area doesn't get filled up to a larger rectangle. Tags that hold a compass bearing, like `roof:direction`, are turned with the map. The spawn point is rotated with `rotate_xz_point` so it stays where you put it.
 
-#### Features
+Rotation is off in One World, since that world has to stay aligned with real coordinates.
 
-- **Creation**:
-  - `XZBBox::rect_from_xz_lengths(length_x, length_z)` - Creates a rectangle from dimensions
-- **Bounds Checking**:
-  - `contains(&XZPoint)` - Checks if a point is inside the bounding box
-- **Boundary Access**:
-  - `min_x()`, `max_x()`, `min_z()`, `max_z()` - Get the bounds of the box
-- **Manipulation**:
-  - Translation via `+` and `-` operators with `XZVector`
+## From block coordinates to region files
 
-#### Usage Examples
+When the world is written, block coordinates are split up the way Minecraft stores them:
 
-```rust
-// Create a bounding box for a 100x100 area
-let bbox = XZBBox::rect_from_xz_lengths(100.0, 100.0).unwrap();
+| Unit | Size | From block X |
+| --- | --- | --- |
+| Region | 512 × 512 blocks (32 × 32 chunks) | `x >> 9` |
+| Chunk | 16 × 16 blocks | `x >> 4` |
+| Block within chunk | | `x & 15` |
+| Section | 16 blocks high | `y >> 4` |
 
-// Check if a point is inside the box
-let point = XZPoint::new(50, 50);
-let is_inside = bbox.contains(&point);  // true
+The same works for Z. The parallel tiles are aligned to region borders for this reason, see [WorldEditor System](WorldEditor-System#tiles-and-merging).
 
-// Get the dimensions
-let width = bbox.max_x() - bbox.min_x();  // 100
-let height = bbox.max_z() - bbox.min_z(); // 100
+## Where to find your area again
 
-// Move the bounding box
-let vector = XZVector { dx: 10, dz: 20 };
-let moved_bbox = bbox + vector;
-```
-
-## Technical Implementation Details
-
-### Rectangle Implementation (XZBBoxRect)
-
-The rectangle implementation ensures valid bounds with:
-
-- Point normalization (ensuring min_point has smaller coordinates than max_point)
-- Bounds validation (preventing invalid rectangles)
-- Efficient containment checks
-
-### Coordinate Transformations
-
-While not directly part of the coordinate system module, Arnis uses multiple coordinate transformations:
-
-1. **Geographic to Cartesian**: Converting latitude/longitude to XZ coordinates
-   - Implemented in the OSM parser module
-   - Uses scaling factors based on real-world distances
-
-2. **XZ to Region/Chunk/Block**: Converting global XZ coordinates to Minecraft's internal structure
-   - Implemented in the WorldEditor module
-   - Uses bitwise operations for efficiency (`>>` for division, `&` for modulo)
-
-### Error Handling
-
-The coordinate system implements robust error handling:
-
-- Bounding box creation returns `Result<Self, String>` with descriptive error messages
-- Overflow checks prevent integer overflow for large worlds
-- Validation ensures coordinates stay within Minecraft's limits
-
-## Integration with Other Systems
-
-### WorldEditor Integration
-
-The coordinate system integrates seamlessly with the WorldEditor:
-
-- `WorldEditor` receives an `&XZBBox` reference during initialization
-- Block placement methods check against the bounding box for validity
-- Coordinates are transformed from XZ space to Minecraft's internal representation
-
-### OSM Parser Integration
-
-The OSM parser uses the coordinate system for mapping real-world coordinates:
-
-- Geographic coordinates are projected into the XZ plane
-- A scaling factor is applied based on the desired level of detail
-- The resulting XZ coordinates are used for element placement
-
-## Performance Considerations
-
-The coordinate system is optimized for performance:
-
-1. **Memory Efficiency**:
-   - Small struct sizes (two `i32` fields for points and vectors)
-   - No heap allocations in the core types
-
-2. **Computational Efficiency**:
-   - `#[inline]` attributes on critical methods
-   - Use of integer arithmetic where possible
-   - Efficient bound checking
-
-3. **Minimized Allocations**:
-   - Operations modify in place where appropriate (`add_assign`, `sub_assign`)
-
-## Conclusion
-
-The coordinate system in Arnis provides a robust foundation for spatial operations. Its clean, modular design enables straightforward mapping between real-world geographic data and Minecraft's block-based world, while its extensible nature allows for future enhancements as the project evolves.
+Arnis writes a small `metadata.json` into the world (the world folder for Java, inside the `.mcworld` for Bedrock) with the area's block bounds, its latitude and longitude bounds, the projection and the scale. The GUI uses it to lay the world preview over the map. If you ever need to map a block position back to a real place, that file has everything you need.

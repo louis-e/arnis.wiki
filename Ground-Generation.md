@@ -1,462 +1,140 @@
-# Ground Generation System in Arnis
+# Ground Generation
 
-This document provides a comprehensive technical reference for Arnis's ground generation system, which handles terrain elevation data and transforms it into Minecraft's block-based terrain.
+This page is about everything that isn't an OpenStreetMap object: the terrain height, the land cover that decides what the ground is made of, biomes, trees, plants, water depth and what's underground. Most of it lives in `src/ground.rs`, `src/elevation/`, `src/land_cover/` and `src/ground_generation.rs`.
 
-## Overview
+The rough order in one run:
 
-The ground generation system is responsible for:
+1. The land cover and elevation are downloaded and processed while the OSM data is still downloading (in parallel).
+2. After the OSM data is parsed, OSM corrects the land cover: OSM water becomes water, OSM land becomes land.
+3. The OSM elements are built on top of the terrain (buildings, roads, OSM water areas and so on).
+4. The ground pass fills in everything else, column by column: surface blocks, rock, snow, water, trees, plants and what's below.
+5. Optional caves or ores, then the depth of land cover water is carved.
+6. The world style (winter, ruins) is applied to each finished region before it's written.
 
-1. Fetching real-world elevation data from AWS Terrain Tiles (free S3 access)
-2. Processing and normalizing this data with statistical outlier filtering
-3. Converting it to Minecraft-compatible height values with adaptive scaling
-4. Providing terrain height information to the WorldEditor during block placement
-5. Caching tiles locally for improved performance
+## Elevation
 
-The system enables the creation of realistic terrain features that match the real-world topography of the selected area using high-quality elevation data from multiple sources (SRTM, 3DEP, EUDEM, ArcticDEM), enhancing the immersion and realism of the generated worlds.
+### Where the heights come from
 
-## Architecture
+On Earth the elevation comes from [Mapterhorn](https://mapterhorn.com), which combines the global Copernicus GLO-30 model with high resolution national LiDAR data where it exists. If Mapterhorn fails or returns mostly holes, Arnis falls back to the older AWS Terrain Tiles (about 30 m). *Legacy terrain* (`--aws-only-elevation`) uses AWS only. The Moon and Mars use NASA PDS data. More about the sources is on the [Data Sources](Data-Sources) page.
 
-The ground generation system is encapsulated in the `Ground` struct and its associated methods. The core components include:
+The elevation grid has one sample per block, so it matches the world exactly. Only for huge areas it gets coarser, at 16384 samples per side at most.
 
-```
-Ground
-├── elevation_enabled: bool
-├── ground_level: i32
-└── elevation_data: Option<ElevationData>
-    ├── heights: Vec<Vec<i32>>
-    ├── width: usize
-    └── height: usize
-```
-
-### Key Components
-
-#### 1. Ground Struct
-
-The main interface for terrain elevation, providing:
-
-- Height queries for specific coordinates
-- Min/max elevation calculations
-- Default flat terrain when elevation data is unavailable
-
-#### 2. ElevationData Struct
-
-A private struct that stores:
-
-- A 2D grid of height values mapped to Minecraft Y coordinates
-- The dimensions of the elevation grid
-- Associated metadata for interpolation and scaling
-
-## Technical Process Flow
-
-The ground generation process follows these key steps:
-
-### 1. Initialization
-
-```rust
-pub fn generate_ground_data(args: &Args) -> Ground {
-    if args.terrain {
-        emit_gui_progress_update(5.0, "Fetching elevation...");
-    }
-    Ground::new(args)
-}
-```
-
-The system begins by checking if terrain generation is enabled via the `args.terrain` flag and initializes the progress reporting.
-
-### 2. Elevation Data Acquisition
-
-The `fetch_elevation_data` method handles the complex process of retrieving real-world elevation data:
-
-1. **Calculate Scale Factors**:
-   ```rust
-   let (scale_factor_z, scale_factor_x) = 
-       crate::osm_parser::geo_distance(args.bbox.min(), args.bbox.max());
-   let scale_factor_x: f64 = scale_factor_x * args.scale;
-   let scale_factor_z: f64 = scale_factor_z * args.scale;
-   ```
-   
-2. **Determine Appropriate Zoom Level**:
-   ```rust
-   let zoom: u8 = Self::calculate_zoom_level(args.bbox);
-   ```
-   The zoom level is dynamically calculated based on the bounding box size, ranging from MIN_ZOOM (10) to MAX_ZOOM (15).
-
-3. **Calculate Required Map Tiles**:
-   ```rust
-   let tiles: Vec<(u32, u32)> = Self::get_tile_coordinates(args.bbox, zoom);
-   ```
-   This determines all the map tiles needed to cover the requested area.
-
-4. **Fetch Elevation Tiles via AWS Terrain Tiles**:
-   ```rust
-   let url: String = format!(
-       "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{}/{}/{}.png",
-       zoom, tile_x, tile_y
-   );
-   ```
-   Each tile is fetched as a PNG image from AWS S3 where RGB values encode elevation data using the Terrarium format. No API key is required.
-
-5. **Transform to Height Values**:
-   ```rust
-   let height: f64 = (pixel[0] as f64 * 256.0 + pixel[1] as f64 + pixel[2] as f64 / 256.0) - 32768.0;
-   ```
-   The RGB values are decoded according to the AWS Terrarium elevation encoding format.
-
-### 3. Data Processing
-
-Once the raw elevation data is collected, it undergoes several processing steps:
-
-1. **Fill Missing Values**:
-   ```rust
-   Self::fill_nan_values(&mut height_grid);
-   ```
-   Any gaps in the elevation data (water bodies, etc.) are filled using iterative interpolation from neighboring cells.
-
-2. **Statistical Outlier Filtering**:
-   ```rust
-   Self::filter_elevation_outliers(&mut height_grid);
-   ```
-   Statistical outlier detection removes corrupt elevation data using percentile analysis (1st/99th percentiles), preventing extreme spikes that could break terrain generation.
-
-3. **Adaptive Gaussian Blur Smoothing**:
-   ```rust
-   let sigma = if grid_size <= SMALL_GRID_REF {
-       SMALL_SIGMA_REF * (grid_size / SMALL_GRID_REF)
-   } else {
-       SMALL_SIGMA_REF + t * (LARGE_SIGMA_REF - SMALL_SIGMA_REF)
-   };
-   let blurred_heights: Vec<Vec<f64>> = Self::apply_gaussian_blur(&height_grid, sigma);
-   ```
-   Adaptive Gaussian blur with dynamic sigma calculation based on grid size smooths terrain and reduces tile boundary artifacts.
-
-4. **Dynamic Height Scaling with Safety Margins**:
-   ```rust
-   let height_scale: f64 = BASE_HEIGHT_SCALE * args.scale.sqrt();
-   let available_y_range = (MAX_Y - ground_level) as f64;
-   let safety_margin = 0.9; // Use 90% of available range
-   ```
-   The height values are scaled with a base factor of 0.6, modified by the square root of the user's scale factor, with safety margins to prevent exceeding Minecraft's build limits.
-
-5. **Enhanced Minecraft Coordinate Conversion**:
-   ```rust
-   let mc_row: Vec<i32> = row.iter().map(|&h| {
-       let relative_height: f64 = (h - min_height) / height_range;
-       let scaled_height: f64 = relative_height * scaled_range;
-       ((args.ground_level as f64 + scaled_height).round() as i32)
-           .clamp(args.ground_level, MAX_Y)
-   }).collect();
-   ```
-   Heights are mapped to Minecraft's Y coordinates with improved clamping and range validation.
-
-### 4. Runtime Height Queries
-
-During world generation, element processors request ground heights via the `level` method:
-
-```rust
-pub fn level(&self, coord: XZPoint) -> i32 {
-    if !self.elevation_enabled || self.elevation_data.is_none() {
-        return self.ground_level;
-    }
-
-    let data: &ElevationData = self.elevation_data.as_ref().unwrap();
-    let (x_ratio, z_ratio) = self.get_data_coordinates(coord, data);
-    self.interpolate_height(x_ratio, z_ratio, data)
-}
-```
-
-This method:
-1. Checks if elevation is enabled (returning a flat ground level if not)
-2. Converts coordinates to elevation data space
-3. Performs bilinear interpolation to get precise height values
-
-## Algorithm Details
-
-### Adaptive Gaussian Blur Implementation
-
-The terrain smoothing uses an adaptive separable 2D Gaussian blur implementation with dynamic sigma calculation:
-
-```rust
-fn apply_gaussian_blur(heights: &[Vec<f64>], sigma: f64) -> Vec<Vec<f64>> {
-    let kernel_size: usize = (sigma * 3.0).ceil() as usize * 2 + 1;
-    let kernel: Vec<f64> = Self::create_gaussian_kernel(kernel_size, sigma);
-    
-    // Two-pass separable filter: horizontal then vertical
-}
-
-// Adaptive sigma calculation based on grid size
-const SMALL_GRID_REF: f64 = 100.0;   // Reference: 100x100 grid
-const SMALL_SIGMA_REF: f64 = 15.0;   // Sigma for small grids
-const LARGE_GRID_REF: f64 = 1000.0;  // Reference: 1000x1000 grid  
-const LARGE_SIGMA_REF: f64 = 7.0;    // Sigma for large grids
-```
-
-Key improvements:
-- **Adaptive Sigma**: Dynamic blur strength based on grid size for optimal quality
-- **Separability**: O(n) complexity via horizontal + vertical passes instead of O(n²)
-- **Boundary Handling**: Enhanced edge processing to prevent artifacts
-- **Scale Optimization**: Better smoothing for both small and large terrain areas
-
-### Coordinate Transformation
-
-The system handles multiple coordinate spaces with enhanced precision:
-
-1. **Geographic Coordinates** (lat/lng): Used for API requests
-2. **Tile Coordinates**: Used for AWS S3 API (`x`, `y`, `zoom`) 
-3. **Elevation Grid Coordinates**: Internal representation (`height_grid[y][x]`)
-4. **Minecraft Coordinates**: Final XZ coordinates with Y elevation
-
-The transformation chain uses Web Mercator projection (EPSG:3857):
-```
-Geographic → Tile (Web Mercator) → Elevation Grid → Minecraft Coordinates
-```
-
-**Distance calculations** use the Haversine formula optimized for accuracy:
-```rust
-fn lat_distance(lat1: f64, lat2: f64) -> f64  // Earth curvature in NS direction
-fn lon_distance(lat: f64, lon1: f64, lon2: f64) -> f64  // East-West at given latitude
-```
-
-### Enhanced Interpolation System
-
-Height values use an improved interpolation approach with boundary safety:
-
-```rust
-fn interpolate_height(&self, x_ratio: f64, z_ratio: f64, data: &ElevationData) -> i32 {
-    let x: usize = ((x_ratio * (data.width - 1) as f64).round() as usize).min(data.width - 1);
-    let z: usize = ((z_ratio * (data.height - 1) as f64).round() as usize).min(data.height - 1);
-    data.heights[z][x]
-}
-```
-
-Features:
-- Uses normalized coordinates (0.0 to 1.0) for position within the grid
-- Enhanced boundary checking to prevent index out-of-bounds errors
-- Efficient nearest-neighbor lookup optimized for real-time use
-- Compatible with statistical outlier filtering for robust data access
-
-## Technical Implementation Details
-
-### Constants and Parameters
-
-The system uses several important constants updated for AWS Terrain Tiles:
-
-```rust
-const MAX_Y: i32 = 319;                          // Minecraft build height limit
-const BASE_HEIGHT_SCALE: f64 = 0.6;              // Enhanced elevation scaling factor
-const AWS_TERRARIUM_URL: &str = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
-const TERRARIUM_OFFSET: f64 = 32768.0;           // Terrarium format offset for height decoding
-const MIN_ZOOM: u8 = 10;                         // Minimum tile zoom level
-const MAX_ZOOM: u8 = 15;                         // Maximum tile zoom level
-
-// Adaptive Gaussian blur parameters
-const SMALL_GRID_REF: f64 = 100.0;               // Reference: 100x100 grid
-const SMALL_SIGMA_REF: f64 = 15.0;               // Sigma for small grids
-const LARGE_GRID_REF: f64 = 1000.0;              // Reference: 1000x1000 grid  
-const LARGE_SIGMA_REF: f64 = 7.0;                // Sigma for large grids
-```
-
-These constants define the physical limits, data source configuration, and quality parameters. **No API key is required** for AWS S3 access.
-
-### Enhanced Error Handling and Debugging
-
-- **Statistical Reporting**: Detailed elevation range and outlier statistics
-- **Extreme Value Detection**: Warns about elevations outside reasonable ranges (-1000m to 10000m)
-- **Tile Processing Progress**: Logs download progress and cache hit/miss ratios  
-- **Data Quality Metrics**: Reports number of outliers filtered and interpolated
-- **Graceful Degradation**: Falls back to flat terrain when elevation data fails
-- **Debug Image Output**: Visual elevation maps for quality verification
-
-### Performance Optimizations
-
-Several optimizations enhance performance and efficiency:
-
-1. **`#[inline(always)]` Attributes**:
-   ```rust
-   #[inline(always)]
-   pub fn level(&self, coord: XZPoint) -> i32 { ... }
-   ```
-   Critical methods are marked for inline expansion to reduce function call overhead.
-
-2. **Intelligent Tile Caching**:
-   - **Location**: `./arnis-tile-cache/`
-   - **Format**: `z{zoom}_x{tile_x}_y{tile_y}.png`
-   - **Persistence**: Tiles cached permanently until manually deleted
-   - **Benefits**: Eliminates redundant network requests for overlapping regions
-   - **Performance**: Significantly faster processing for repeated areas
-
-3. **Direct S3 Access**:
-   - **No API Gateway Overhead**: Direct access to AWS S3 eliminates latency
-   - **No Rate Limiting**: Unlimited concurrent requests
-   - **No Authentication**: Eliminates token validation overhead
-   - **CDN Acceleration**: Global edge locations for faster downloads
-
-4. **Memory Optimization**:
-   - **Efficient Array Processing**: Uses iterators and direct indexing
-   - **Separable Filter Implementation**: O(n) vs O(n²) complexity for Gaussian blur
-   - **Statistical Filtering**: Reduces memory corruption from outlier data
-
-5. **Enhanced Bounds Checking**:
-   ```rust
-   .clamp(0.0, 1.0)  // Normalized coordinate clamping
-   .min(data.width - 1)  // Array bounds protection
-   ```
-
-### Enhanced Debug Visualization
-
-For development and quality assurance, the system provides comprehensive debugging tools:
-
-```rust
-fn save_debug_image(heights: &Vec<Vec<i32>>, filename: &str) { ... }
-```
-
-**Debug Features:**
-- **Visual Elevation Maps**: Grayscale PNG images showing terrain height distribution
-- **Statistical Analysis**: Min/max elevation ranges and distribution metrics
-- **Outlier Detection Reports**: Number and location of filtered extreme values
-- **Tile Processing Logs**: Download progress, cache hits/misses, and timing data
-- **Data Quality Metrics**: Source attribution and resolution information
-
-**Enhanced Debugging Output:**
-```
-Height data range: -12.3 to 2847.1 m
-WARNING: Found 23 pixels with extremely high elevations (> 10000m)
-Filtering outliers outside range: -8.2m to 2834.7m  
-Filtered 156 elevation outliers, interpolating replacements...
-Minecraft height data range: 64 to 234 blocks
-Processed 42 tiles (38 cached, 4 downloaded) in 3.2s
-```
-
-This comprehensive debugging system helps verify elevation data correctness and identify processing artifacts for quality assurance.
-
-## Integration with Other Systems
-
-### WorldEditor Integration
-
-The Ground system integrates with the WorldEditor via the `get_absolute_y` method:
-
-```rust
-pub fn get_absolute_y(&self, x: i32, y_offset: i32, z: i32) -> i32 {
-    if let Some(ground) = &self.ground {
-        ground.level(XZPoint::new(
-            x - self.xzbbox.min_x(),
-            z - self.xzbbox.min_z(),
-        )) + y_offset
-    } else {
-        y_offset // If no ground reference, use y_offset as absolute Y
-    }
-}
-```
-
-This translation layer allows element processors to place blocks relative to the ground surface, rather than requiring absolute Y coordinates.
-
-### User Configuration
-
-Ground generation respects several user-configurable parameters:
-
-1. **`terrain`**: Boolean flag to enable/disable terrain elevation
-2. **`ground_level`**: Base Y-level for flat terrain or minimum elevation
-3. **`scale`**: Affects both horizontal and vertical scaling
-4. **`bbox`**: Determines the geographic area for elevation data
-
-## System Limitations and Considerations
-
-### Current Limitations
-
-1. **Memory Usage**:
-   For large areas, the elevation grid can consume significant memory (O(n²) where n is the area dimension). No streaming or chunked processing is currently implemented.
-
-2. **Single Provider Dependency**:
-   While AWS S3 has excellent uptime, the system relies entirely on AWS Terrain Tiles availability. No fallback data sources are implemented.
-
-3. **Height Constraints**:
-   Minecraft's build height limit (319) constrains the vertical scale of terrain features, particularly for mountainous regions.
-
-4. **Resolution Limits**:
-   The maximum zoom level (15) provides 4.8m ground resolution, which may be insufficient for very detailed terrain features.
-
-### Resolved Limitations (Previously Fixed)
-
-✅ **API Costs**: Eliminated $0.50/1000 requests cost through migration to free AWS S3 access  
-✅ **Rate Limiting**: No longer applicable with direct S3 access  
-✅ **API Key Management**: No authentication required  
-✅ **Data Quality**: Statistical outlier filtering removes corrupt elevation data  
-✅ **Processing Artifacts**: Enhanced Gaussian blur with adaptive parameters  
-✅ **Debugging Capabilities**: Comprehensive diagnostic output and visualization tools
-
-## Example Usage
-
-Within element processors, the Ground system is typically used as follows:
-
-```rust
-// Get the height at a specific point
-let ground_level = editor.get_ground().unwrap().level(XZPoint::new(x, z));
-
-// Place a block 3 units above ground level
-editor.set_block(STONE, x, 3, z, None, None);
-
-// Create a structure with a foundation at ground level
-for y in 0..5 {
-    editor.set_block(STONE, x, y, z, None, None);
-}
-
-// Terrain-aware building placement with foundation pillars
-if args.terrain && min_level == 0 {
-    let local_ground_level = if let Some(ground) = editor.get_ground() {
-        ground.level(XZPoint::new(x, z))
-    } else {
-        args.ground_level
-    };
-    
-    // Create foundation from ground to building base
-    editor.fill_blocks_y_absolute(
-        foundation_block, 
-        x, 
-        local_ground_level, 
-        z, 
-        start_y_offset - 1, 
-        None, 
-        None
-    );
-}
-```
-
-## Advanced Features
-
-### Building Integration
-
-Buildings automatically adapt to terrain when enabled:
-
-```rust
-let start_y_offset = if args.terrain {
-    // Find maximum ground level across building footprint  
-    max_ground_level + min_level_offset
-} else {
-    args.ground_level + min_level_offset
-};
-```
-
-## Conclusion
-
-The Ground generation system in Arnis provides a sophisticated and cost-effective solution for incorporating real-world terrain data into Minecraft worlds. With the recent migration to AWS Terrain Tiles, the system now offers:
-
-**Technical Excellence:**
-- High-quality elevation data from multiple authoritative sources (SRTM, 3DEP, EUDEM, ArcticDEM)
-- Advanced statistical processing with outlier filtering and adaptive smoothing
-- Optimal 4.8m ground resolution with intelligent zoom level selection
-- Robust error handling and comprehensive debugging capabilities
-
-**Operational Benefits:**
-- **Zero ongoing costs** through free AWS S3 access
-- No API key management or rate limiting concerns
-- Persistent tile caching for improved performance
-- Simplified deployment and configuration
-
-**Quality Assurance:**
-- Statistical outlier detection removes corrupt elevation data
-- Enhanced debugging provides detailed quality metrics
-- Perfect coordinate alignment with OSM data processing
-- Comprehensive test coverage and validation
-
-The system's efficient implementation balances accuracy with performance, enabling practical application in large-scale world generation projects. Its seamless integration with the WorldEditor makes terrain-aware construction intuitive for all element processors, while the migration to AWS Terrain Tiles ensures long-term sustainability and cost-effectiveness.
-
-**The ground generation system now operates at maximum theoretical quality** with perfect spatial alignment, making it an ideal foundation for realistic Minecraft world generation from real-world geographic data.
+### Cleaning up the raw data
+
+Raw elevation data has errors, and they look terrible in Minecraft where every metre is a block. In this order:
+
+1. **Impossible values** below -500 m or above 9000 m are thrown away. This is a fixed range on purpose: a statistical filter would flatten real islands and single mountains.
+2. **Spikes and pits** are repaired with a 5 × 5 median filter. A sample is only replaced if it's far off from its neighbours in absolute terms *and* compared to how rough the surrounding terrain is, so real cliffs stay.
+3. **Holes** are filled from their neighbours.
+4. **Land cover repair** (when land cover is available):
+   - Water patches on steep slopes that are really just shadows in the satellite data are removed.
+   - Every lake gets one flat water level. Rivers are levelled along their course and keep flowing downhill. Where water lies at a clearly different level next to a lake (below or above a waterfall or a dam), it's split off and levelled on its own.
+   - Built-up areas are smoothed (Gaussian, 30 m), because towns are rarely as bumpy as the elevation data suggests. Natural terrain is **not** smoothed, mountains keep their detail.
+   - Land close to the water is pulled down a bit towards the water level, so the shore doesn't end in a step. Real cliffs more than 15 m above the water are left alone.
+5. **Summits** from OSM: a 30 m elevation model smears a sharp peak into the slopes around it. Where a `natural=peak` has a surveyed `ele` and the terrain is clearly lower, the summit is lifted back up with a bump that fades into the surrounding terrain.
+6. **Room for tall landmarks**: if a tall 3D landmark (from Wikidata) stands in the area, some room is reserved at the top so it still fits under the build height.
+
+### Fitting it into the build height
+
+At scale 1.0 one metre of height is one block, the same as horizontally. In general the vertical blocks per metre are `scale × height multiplier`.
+
+If the area's relief doesn't fit between the base level and the top of the world, it's compressed linearly until it fits exactly. The top 15 blocks are always kept free for buildings and trees. You can see in the log which case happened ("Realistic elevation: ... fits" or "Elevation compressed: ...").
+
+The base is normally the ground level (-62). Two things can move it:
+
+- With the **extended build height** on Java, the base sinks into the lower half of the world, but only as far as the terrain actually needs. A flat town stays at -62, the Alps go deep.
+- If the area has larger water bodies from the land cover, the base is raised by a few blocks (up to -56) so the water can be carved deep enough without hitting bedrock.
+
+### Build height
+
+| Format | Normal | With extended build height |
+| --- | --- | --- |
+| Java | Y -64 to 319 | Y -2032 to 2031 (data pack, 1.21.4+) |
+| Bedrock | Y -64 to 319 | Y -64 to 511 (behaviour pack, 1.21.40+) |
+| Luanti | Y -64 to 319 | no effect |
+
+Without the extended height a lot of real terrain still fits (the usable range is about -62 to 304), so it's mostly worth it for mountains at a scale of 1.0 or more. One World always uses it, so any place on Earth fits later on.
+
+### Reading the height
+
+`Ground::level(XZPoint)` returns the terrain height at a block, with bilinear interpolation between the grid samples. Processors normally don't call it directly, but go through the [WorldEditor](WorldEditor-System) (`get_ground_level`, or ground-relative `set_block`). There are a few more lookups for the ground pass and the processors:
+
+- `slope()` and `slope_and_gradient()`: how steep the terrain is, corrected for scale and compression so it always reflects the real incline
+- `convexity()`: whether a spot is in a hollow or on a ridge
+- `water_level()`: the level water should sit at, snapped to the lowest point nearby so lakes don't climb up the banks
+- `cover_class()` and `water_distance()`: the land cover class at a block and how far it is from the shore
+
+## Land cover
+
+The land cover comes from [ESA WorldCover 2021](https://esa-worldcover.org), a satellite classification at 10 m resolution with these classes: tree cover, shrubland, grassland, cropland, built-up, bare/sparse vegetation, snow and ice, water, wetland, mangroves and moss/lichen. Arnis adds a beach class itself.
+
+It decides what the ground is made of wherever OSM doesn't say anything: forests get trees, fields become farmland, built-up areas get stone, bare ground gets rock and gravel and so on. It's also what fills in water that OSM doesn't have (or that's outside the downloaded OSM data).
+
+Processing:
+
+- **Shoreline straightening.** Sampled to blocks, a 10 m shoreline is a staircase with 10-block steps. The water outline is traced, simplified against straight lines and drawn back to the block grid, so a straight coast is straight at any angle.
+- **Smoothing.** Class borders are smoothed with a weighted vote, so the patchwork looks natural.
+- **Beaches.** Bare ground that reaches the water within 50 m becomes beach.
+- **OSM water override.** Inside OSM water areas and along rivers and canals, the land cover is forced to water, so OSM decides where the shore is. This is guarded so it can't flood larger pieces of land or water that would sit above the terrain.
+- **OSM land override.** The other way round: a half-water 10 m pixel counts as water, which puts promenades, quays and the first row of houses under water. Near the shore, water goes back to land where OSM has a road, rail line or building on it.
+- **Bridge repair.** The satellite sees a bridge as built-up land in the middle of the river. Under OSM bridges, built-up cells are given back to the classes around them, water first.
+- **Naturalize** (only in *Terrain only* and *Blueprint* mode): towns and fields turn into the natural cover around them, and bridges and piers turn back into the water they cross.
+
+## Climate and ecoregions
+
+Two bundled world grids add regional character:
+
+- **Köppen climate** (sampled once at the centre of the area): hot deserts get sand and sandstone, boreal forests podzol and coarse dirt, tundra moss and gravel, ice caps snow and packed ice. Temperate areas keep the normal look. The climate also sets biomes and how dense the undergrowth is.
+- **RESOLVE Ecoregions 2017**: picks the biome, which plants grow (prairie, maquis, savanna and so on), which tree species are used, whether palms belong there and that cacti only grow in the Americas.
+
+## The ground pass
+
+`ground_generation.rs` runs after all OSM elements are placed, chunk by chunk and column by column. Since it only places blocks where nothing is yet, everything OSM put there wins. For each column:
+
+- **Water**: land cover water is placed at its water level, with sand and sandstone below.
+- **Steep terrain** gets rock instead of grass, from about 27 degrees. Very steep faces show layered rock (andesite, stone, tuff, deepslate and so on), and below cliffs there are fans of gravel and loose rock (talus).
+- **The surface** comes from the climate and the land cover class: grass, farmland, stone bricks in built-up areas, rock and coarse dirt on bare ground, sand on beaches, mud in wetlands.
+- **Shore sand** on flat ground next to water.
+- **Snow** above the snow line, which depends on latitude (about 4500 m at the equator, 3000 m in the Alps, 0 at the poles). It isn't a hard line: shady, flat and hollow spots keep more snow than steep, sunny ridges, and there's a band from a few layers of snow to full cover.
+- **Below the surface**: a few blocks of dirt or rock, down to the lowest neighbour, so cliffs never show holes.
+- **Trees** where the canopy height map has them (see below), or in tree cover areas.
+- **Plants** by class: tall grass and ferns in forests, crops on farmland, grass on meadows, dead bushes on bare ground and so on.
+- **Bedrock** at the bottom of the world.
+
+After that, `ground_decoration.rs` scatters plant patches the way Minecraft decorates its own terrain: a few origins per chunk, each picks a feature from its habitat (flowers, mushrooms, sugar cane, berries, lily pads and so on) and spreads it in a patch that's dense in the middle.
+
+### Water depth
+
+OSM water areas are dug out by their [element processor](Element-Processors). Water that only comes from the land cover is carved in `water_depth.rs`: the depth follows the distance from the shore, up to 6 blocks for wide water, with a sandy shallow zone, a bed of gravel, clay and sand, small dunes, and seagrass and kelp in deeper water.
+
+### Biomes
+
+For Java, each chunk gets biomes in 4 × 4 cells from the land cover, climate, ecoregion and height: mountain biomes near and above the snow line, then the ecoregion, then the land cover class. Rivers and oceans are told apart by their distance from the shore. With *Winter* every biome turns into its snowy version.
+
+## Trees
+
+By default trees come from bundled tree packs: more than 2400 hand-built tree models (Sponge `.schem` files) grouped by region, e.g. Europe, eastern and western North America, South America, Africa, Asia and Australia. The pack is picked from the ecoregion of the area. In mountains, lowland species turn into conifers more than 450 m above the lowest point of the area.
+
+- **Real Tree Cover** (`--canopy-height`, on by default) uses the Meta/WRI global canopy height map. It decides where trees stand, and the tree that's picked is about as tall as the measured canopy. A `height` tag in OSM always wins.
+- **Max Tree Size** limits the height of the models. A tree that's too big is swapped for a smaller species from the same region.
+- **Legacy Trees** (`--legacy-trees`) uses the old procedural trees.
+- Below scale 0.35 trees become small blobs, since a real tree would be out of proportion.
+
+Single trees mapped in OSM (`natural=tree`, tree rows) are placed where they're mapped.
+
+## Underground
+
+Without *Fill Ground* the world is only filled a few blocks below the surface, and below that it's empty down to the bedrock.
+
+- **Fill Ground** (`--fillground`) fills every column with stone down to the bedrock, with ore veins (coal, iron, lapis, gold, redstone, diamond) for survival mining.
+- **Caves** (`--caves`) is a from-scratch Rust port of Minecraft 1.21.8 cave generation. The noise math is bit-identical to vanilla (checked against Java), but it's carved into Arnis' terrain instead of Minecraft's. It brings cheese, spaghetti and noodle caves, tunnels and ravines, pool caves and underground rivers, a lava sea at the bottom, vanilla ores and eight decoration themes (lush, dripstone, deep dark, mushroom, ice, amethyst, volcanic and coral), plus glow lichen and geodes. With a cave asset pack, curated formations like ice spikes and dripstone columns are stamped in as well. Caves keep a few blocks of rock below the surface and need rock to carve into, so at the default ground level they only appear under terrain that's higher than the lowest point of the area.
+
+`--cave-zone-map` renders where each cave theme ends up as two PNGs without generating a world, which is handy for tuning `--cave-biomes`.
+
+## Moon and Mars
+
+The Moon and Mars use NASA's elevation archives (LRO LOLA and MGS MOLA) at a fixed scale: one block is 200 m on the Moon and 500 m on Mars. At 1:1 height, craters would be faint dents, so the relief is exaggerated 4 times. There's no land cover, no trees and no OSM data. The Moon is grey regolith with gravel and andesite, Mars is red and orange terracotta with banded cliffs and white polar caps.
+
+## Debugging
+
+With `--debug`, Arnis writes the processed grids as images into the working directory: `elevation_debug.png`, `landcover_debug.png`, `canopy_debug.png`, and the land cover after the OSM water override and after the bridge repair. The log also says how many bad elevation samples were filtered and repaired, and whether the relief was compressed.

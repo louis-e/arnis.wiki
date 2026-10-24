@@ -1,31 +1,30 @@
 # Welcome to the Arnis Wiki
 
-This wiki is the central place for all documentation related to **Arnis** – a tool to convert real-world geographic data into Minecraft worlds.
+Arnis generates Minecraft worlds from real-world data. You pick an area on the map, and Arnis builds it with its buildings, roads, railways, rivers, forests and terrain for Minecraft Java Edition, Bedrock Edition or Luanti. It's free and open source, written in Rust.
 
-The goal of this wiki is to provide deeper insight into the technical decisions and design of Arnis.
+The [README](https://github.com/louis-e/arnis#readme) gives you a quick overview. This wiki goes into more detail: how to use every setting, and how Arnis works internally if you want to dig into the code or contribute.
 
-> 📌 This page is a work in progress. Over time, more technical details, diagrams, and examples will be added here.
+## Using Arnis
 
+- [Getting Started](Getting-Started): download, install and generate your first world
+- [Generation Settings](Generation-Settings): every setting in the app and what it does
+- [Command Line Usage](Command-Line-Usage): running Arnis without the GUI, with all flags
+- [One World](One-World): one persistent world that grows with every area you generate
+- [Gameplay Extras](Gameplay-Extras): moving vehicles, traffic lights, discoveries, the zombie outbreak and more
+- [Building Facades](Building-Facades): photo textures on building walls
+- [FAQ](FAQ): common questions and problems
 
-## 🎯 Project Vision
-Arnis aims to generate detailed and accurate Minecraft Java Edition worlds that reflect real-world geography and architecture using OpenStreetMap data.
+## How Arnis works
 
-1. **The project** aims to handle large-scale geospatial data efficiently, producing rich and immersive environments. It emphasizes maintaining an open-source and free-to-use model.
-2. **The interface** should provide a user-friendly experience while keeping customization options. Cross-platform compatibility is targeted for Windows, macOS, and Linux.
-3. **The codebase** is structured with a modular architecture to facilitate easy maintenance and the addition of new features. Development prioritizes a balance between memory and performance optimization to ensure efficient processing.
+- [Data Sources](Data-Sources): where the map, elevation, land cover and other data comes from
+- [Codebase Architecture & Workflow](Codebase-Architecture-&-Workflow): what happens after you click *Start Generation*
+- [Element Processors](Element-Processors): how OpenStreetMap objects turn into blocks
+- [Ground Generation](Ground-Generation): terrain, land cover, biomes, trees and caves
+- [WorldEditor System](WorldEditor-System): block placement and writing Java, Bedrock and Luanti worlds
+- [Coordinate System](Coordinate-System): from latitude and longitude to block coordinates
 
-## What to Expect
+## Contributing
 
-- 📚 **Architecture & Modules** – Learn how Arnis is structured internally and how the main components interact.
-- 🔍 **OSM Data Parsing** – Details on how OSM data is fetched, filtered, and interpreted.
-- 🧪 **Dev Notes & Internals** – For those interested in the Rust codebase, optimizations, and future directions.
+- [Contributing to the codebase](Contributing-to-the-codebase): building Arnis, code guidelines and how to open a pull request
 
-If you're just getting started with Arnis, the [README](https://github.com/louis-e/arnis/blob/main/README.md) is the best place to begin. If you're looking to contribute or dig into the code, this wiki will help you navigate the internals in the future.
-
-## Contributing to the Wiki
-
-Feel free to help expand the documentation. Open an issue or if you're unsure where to start.
-
----
-
-This is just the beginning. More to come.
+If something in here is outdated or unclear, feel free to open an issue or ask on [Discord](https://discord.gg/mA2g69Fhxq).

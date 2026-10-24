@@ -1,385 +1,147 @@
-# WorldEditor Technical Documentation
+# WorldEditor System
 
-This document provides a complete technical reference for the `WorldEditor` system in Arnis - the core component responsible for Minecraft world manipulation and block placement. It serves as a helper base class and is used by every [element processor](https://github.com/louis-e/arnis/wiki/Element-Processors).
-
-## Overview
-
-The `WorldEditor` serves as the interface between OSM elements and Minecraft's world format. It handles all aspects of block placement, world structure navigation, and region file management. The system abstracts away the complexity of Minecraft's region file format (Anvil) and provides a simplified API for element processors to place blocks.
-
-## Architecture
-
-The system follows a hierarchical structure that mirrors Minecraft's own world organization:
+The `WorldEditor` (`src/world_editor/`) sits between the element processors and the world files. Processors tell it where to put which block, it keeps everything in memory in a compact form and writes it out as a Java, Bedrock or Luanti world at the end (or region by region while generating, see [streaming](#streaming-to-disk)).
 
 ```
-WorldToModify
-├── RegionToModify (32×32 chunks)
-│   └── ChunkToModify (16×16×384 blocks)
-│       └── SectionToModify (16×16×16 blocks)
+src/world_editor/
+├── mod.rs      WorldEditor itself: the API processors use
+├── common.rs   in-memory world storage (regions, chunks, sections)
+├── java.rs     Java Edition Anvil writer (.mca region files)
+├── bedrock.rs  Bedrock Edition writer (.mcworld)
+├── luanti.rs   Luanti writer (map.sqlite)
+└── style.rs    winter and post-apocalyptic styles, applied per region before writing
 ```
 
-### Key Components
+## Placing blocks
 
-#### 1. SectionToModify
+All coordinates are world block coordinates. X runs east and Z runs south, like in Minecraft. For Y there are two kinds of functions:
 
-The smallest unit of data storage, representing a 16×16×16 block volume:
+- **Ground-relative**: `y` is an offset from the terrain surface at that column. `set_block(STONE, x, 1, z, ...)` puts stone one block above the ground, wherever the ground is. This is what most processors use, so they work on real terrain without thinking about it.
+- **Absolute**: `absolute_y` is a real Minecraft Y level. Used when something has to be level across uneven ground, like a building floor, a bridge deck or a road that is cut into a slope.
 
-- **Storage**: Uses a fixed-size array of 4096 elements to store block data
-- **Interface**:
-  - `get_block(x, y, z) -> Option<Block>` - Retrieves a block at local coordinates
-  - `set_block(x, y, z, block)` - Sets a block at local coordinates
-  - `to_section(y) -> Section` - Converts to Minecraft's serializable format
-
-#### 2. ChunkToModify
-
-Represents a vertical column of blocks in the world (16×16×384):
-
-- **Storage**: HashMap of section Y-indices to `SectionToModify` instances
-- **Interface**:
-  - `get_block(x, y, z)` - Gets a block using global Y and local X/Z coordinates
-  - `set_block(x, y, z, block)` - Sets a block using global Y and local X/Z coordinates
-  - `sections() -> Iterator<Section>` - Provides an iterator over serializable sections
-
-#### 3. RegionToModify
-
-Groups 32×32 chunks together:
-
-- **Storage**: HashMap of `(chunk_x, chunk_z)` tuples to `ChunkToModify` instances
-- **Interface**:
-  - `get_or_create_chunk(x, z)` - Gets or creates a chunk at specified coordinates
-  - `get_chunk(x, z)` - Retrieves a chunk if it exists
-
-#### 4. WorldToModify
-
-Top-level structure representing the entire world:
-
-- **Storage**: HashMap of `(region_x, region_z)` tuples to `RegionToModify` instances
-- **Interface**: 
-  - `get_or_create_region(x, z)` - Gets or creates a region at specified coordinates
-  - `get_region(x, z)` - Retrieves a region if it exists
-  - `get_block(x, y, z)` - Gets a block at global coordinates
-  - `set_block(x, y, z, block)` - Sets a block at global coordinates
-
-## WorldEditor API
-
-The `WorldEditor` struct provides the main interface for element processors:
-
-### Construction and Initialization
+The most used functions:
 
 ```rust
-pub fn new(region_dir: &str, xzbbox: &'a XZBBox) -> Self
-```
-
-- **Parameters**:
-  - `region_dir` - Directory where region files will be stored
-  - `xzbbox` - Reference to bounding box defining the area's extents
-
-### Ground Integration
-
-```rust
-pub fn set_ground(&mut self, ground: &Ground)
-pub fn get_ground(&self) -> Option<&Ground>
-pub fn get_absolute_y(&self, x: i32, y_offset: i32, z: i32) -> i32
-```
-
-The ground system allows blocks to be placed relative to terrain elevation:
-
-- `set_ground` - Associates terrain elevation data with the editor
-- `get_ground` - Retrieves ground data if available
-- `get_absolute_y` - Converts a Y-offset into an absolute Y position based on ground elevation
-
-### Block Manipulation
-
-```rust
-pub fn set_block(
-    &mut self, 
-    block: Block, 
-    x: i32, 
-    y: i32, 
-    z: i32, 
-    override_whitelist: Option<&[Block]>, 
-    override_blacklist: Option<&[Block]>
-)
-
-pub fn set_block_absolute(
-    &mut self, 
-    block: Block, 
-    x: i32, 
-    absolute_y: i32, 
-    z: i32,
-    override_whitelist: Option<&[Block]>, 
-    override_blacklist: Option<&[Block]>
-)
-
-pub fn fill_blocks(
-    &mut self, 
-    block: Block, 
-    x1: i32, 
-    y1: i32, 
-    z1: i32, 
-    x2: i32, 
-    y2: i32, 
-    z2: i32, 
-    override_whitelist: Option<&[Block]>, 
-    override_blacklist: Option<&[Block]>
-)
-
-pub fn fill_blocks_absolute(
-    &mut self, 
-    block: Block, 
-    x1: i32, 
-    y1_absolute: i32, 
-    z1: i32, 
-    x2: i32, 
-    y2_absolute: i32, 
-    z2: i32, 
-    override_whitelist: Option<&[Block]>, 
-    override_blacklist: Option<&[Block]>
-)
-```
-
-Block manipulation methods follow two key patterns:
-
-1. **Ground-relative vs. Absolute**: Methods either use terrain-relative Y coordinates (`set_block`, `fill_blocks`) or absolute Y coordinates (`set_block_absolute`, `fill_blocks_absolute`)
-
-2. **Override Control**: Optional whitelist and blacklist parameters control when blocks can override existing blocks:
-   - If `override_whitelist` is provided, only blocks in this list can be overridden
-   - If `override_blacklist` is provided, any block not in this list can be overridden
-   - If neither is provided, blocks won't override existing blocks
-
-### Block Querying
-
-```rust
-pub fn block_at(&self, x: i32, y: i32, z: i32) -> bool
+// ground-relative
+pub fn set_block(&mut self, block: Block, x: i32, y: i32, z: i32,
+                 override_whitelist: Option<&[Block]>, override_blacklist: Option<&[Block]>)
 pub fn check_for_block(&self, x: i32, y: i32, z: i32, whitelist: Option<&[Block]>) -> bool
-pub fn check_for_block_absolute(&self, x: i32, absolute_y: i32, z: i32, 
-                               whitelist: Option<&[Block]>, blacklist: Option<&[Block]>) -> bool
-pub fn block_at_absolute(&self, x: i32, absolute_y: i32, z: i32) -> bool
+pub fn block_at(&self, x: i32, y: i32, z: i32) -> bool
+
+// absolute
+pub fn set_block_absolute(&mut self, block: Block, x: i32, absolute_y: i32, z: i32,
+                          override_whitelist: Option<&[Block]>, override_blacklist: Option<&[Block]>)
+pub fn set_block_with_properties_absolute(&mut self, block: BlockWithProperties, x: i32, absolute_y: i32, z: i32,
+                                          override_whitelist: Option<&[Block]>, override_blacklist: Option<&[Block]>)
+pub fn fill_blocks_absolute(&mut self, block: Block, x1: i32, y1: i32, z1: i32, x2: i32, y2: i32, z2: i32,
+                            override_whitelist: Option<&[Block]>, override_blacklist: Option<&[Block]>)
+pub fn fill_column_absolute(...)
+pub fn get_block_absolute(&self, x: i32, absolute_y: i32, z: i32) -> Option<Block>
+pub fn check_for_block_absolute(...) -> bool
+
+// terrain
+pub fn get_ground_level(&self, x: i32, z: i32) -> i32
+pub fn get_absolute_y(&self, x: i32, y_offset: i32, z: i32) -> i32
+pub fn terrain_level(&self, x: i32, z: i32) -> Option<i32>
 ```
 
-Methods for checking block existence follow the same patterns as block manipulation methods, but additionally:
+### Who wins when two things want the same block
 
-- `block_at` - Simply checks if any block exists (ground-relative)
-- `check_for_block` - Checks if a block exists and optionally if it's in a whitelist
-- `check_for_block_absolute` - Checks if a block exists using absolute Y, with whitelist/blacklist support
-- `block_at_absolute` - Simply checks if any block exists (absolute Y)
+By default a block is **only placed where there is nothing yet**. The first element to claim a block keeps it. That's why the processing order matters so much (see [Element Processors](Element-Processors#order)), and why e.g. smaller land use areas are processed before larger ones that surround them.
 
-### Special Features
+The two optional lists change that for a single call:
 
-```rust
-pub fn set_sign(
-    &mut self, 
-    line1: String, 
-    line2: String, 
-    line3: String, 
-    line4: String, 
-    x: i32, 
-    y: i32, 
-    z: i32, 
-    _rotation: i8
-)
+- `override_whitelist`: an occupied block is replaced if it's in this list.
+- `override_blacklist`: an occupied block is replaced unless it's in this list.
+- Both `None`: occupied blocks are never replaced.
+
+Empty cells are always written.
+
+### Ground level and roads
+
+`get_ground_level` normally reads the terrain from the [Ground](Ground-Generation). There's one exception: roads that flatten their cross-section register the Y they picked with `register_road_surface_y`. The ground pass then builds the terrain up or cuts it down to that level, so a road on a slope gets a natural embankment instead of floating in the air with a cliff on one side.
+
+### More than blocks
+
+The editor also handles everything that isn't a plain block:
+
+- **Block entities**: signs (`set_sign`, `place_wall_sign`), chests and barrels with loot (`set_chest_with_items_absolute`), banners, beds.
+- **Entities**: `add_entity`, plus item displays and block displays (`add_item_display`, `add_block_display`) for the photo facades, signal heads, moving vehicles and thin details like cables. Java only.
+- **Map decals**: readable signs are images drawn into locked filled maps and hung in invisible item frames (`place_map_decal_ex`, `place_decal_panel`). Java only.
+- **Fluid ticks**: `schedule_fluid_tick` so water and lava placed in the air actually flow.
+
+The editor also carries a lot of shared, read-only context that the processors look up while they build: the tree pack, land cover class and ecoregion per column, the sealed surface mask (roads, pitches, parking, where no plants should grow), the canopy height, the signage context and so on.
+
+## How the world is stored in memory
+
+The storage mirrors Minecraft's own structure:
+
+```
+WorldToModify       regions by (region_x, region_z)
+└── RegionToModify  32 × 32 chunks, in a fixed grid
+    └── ChunkToModify   one column of sections, indexed by section Y
+        └── SectionToModify  16 × 16 × 16 blocks
 ```
 
-- `set_sign` - Places a sign with specified text at the given location
+A `Block` is just a `u16` ID. The roughly 500 block types are defined in `block_definitions.rs`, together with their Java names and default properties. Blocks that need properties (stairs facing, slab type, leaves persistence and so on) are stored as `BlockWithProperties`, and identical property sets share one allocation.
 
-### World Saving
+Each section picks the cheapest storage for what's in it:
 
-```rust
-pub fn save(&mut self)
-```
+| Storage | When |
+| --- | --- |
+| `Uniform` | every block in the section is the same, usually air |
+| `Dense` | mixed blocks whose IDs fit into one byte |
+| `Paletted` | mixed blocks with a small per-section palette and one-byte indices |
+| `Direct` | the rare section with more than 256 different blocks |
 
-The `save` method serializes all modified regions to Anvil format:
+Sections that are never touched don't exist at all, so empty sky and untouched underground cost nothing.
 
-1. Iterates through all modified regions in parallel using `rayon`
-2. For each modified chunk in a region:
-   - Reads existing chunk data if present
-   - Merges new sections with existing sections
-   - Preserves existing block entities (sign data, etc.)
-   - Updates chunk metadata
-3. Ensures all chunks exist by adding base chunks where needed
-4. Reports progress through the progress system
+## World formats
 
-## Technical Implementation Details
+The format is chosen once with `WorldFormat::JavaAnvil`, `BedrockMcWorld` or `LuantiWorld`. Everything above the writer is the same for all three.
 
-### Block Entity Handling
+### Java Edition
 
-Block entities (like signs, chests, etc.) are stored separately from block data and must be carefully managed:
+`java.rs` writes Anvil region files (`region/r.X.Z.mca`) with [fastanvil](https://github.com/owengage/fastnbt) and [fastnbt](https://github.com/owengage/fastnbt). Chunks are written in the 1.21.1 format and the bundled `level.dat` is a 1.21.4 one, so 1.21.4 is the oldest version an Arnis world opens in. Newer versions upgrade the chunks when they load them, and the writer also understands the layout Minecraft 26.1 and later use (dimensions under `dimensions/`, the player in its own file), which matters when [One World](One-World) adds to a world that was already opened in a newer version.
 
-```rust
-fn get_entity_coords(entity: &HashMap<String, Value>) -> (i32, i32, i32)
-```
+Around the area, a *void* world leaves every chunk outside unwritten, while a *flat* world starts each region from a flat grass template. Biomes are set per chunk from the land cover and climate.
 
-This helper extracts coordinates from entity data to determine entity placement.
+Optional extras written next to the regions:
 
-### Level Wrapper Generation
+- the extended build height data pack (`--disable-height-limit`, from `assets/minecraft/datapack_tall`)
+- the gameplay extras data pack (`arnis_extras`, see [Gameplay Extras](Gameplay-Extras))
+- a resource pack with the facade photos
+- the locked map item in the player's inventory (the same map also hangs in a frame next to the spawn) and the map files behind it
+- the [Voxy](https://github.com/MCRcortex/voxy) LOD database (`src/voxy/`), built from the same chunk sections while the regions are written
+- baked chunk lighting (`--bake-lighting`)
 
-```rust
-fn create_level_wrapper(chunk: &Chunk) -> HashMap<String, Value>
-```
+### Bedrock Edition
 
-This function creates the NBT structure required by Minecraft for chunk data.
+`bedrock.rs` writes a LevelDB world (with [rusty-leveldb](https://github.com/dermesser/leveldb-rs) and parts of [bedrock-rs](https://github.com/bedrock-crustaceans/bedrock-rs)) and packs it into a `.mcworld` file, which Minecraft imports when you open it. Block names and states are translated in `bedrock_block_map.rs`. The world requires Bedrock 1.21.0, or 1.21.40 with the extended build height (which uses the behaviour pack in `assets/minecraft/bp_tall`).
 
-### Base Chunk Creation
+### Luanti
 
-```rust
-fn create_base_chunk(abs_chunk_x: i32, abs_chunk_z: i32) -> (Vec<u8>, bool)
-```
+`luanti.rs` writes a `map.sqlite` with mapblocks (16 × 16 × 16 nodes, format version 29 with zstd compression) plus `world.mt` and `map_meta.txt`. Blocks are mapped to the [Mineclonia](https://content.luanti.org/packages/ryvnf/mineclonia/) game in `luanti_block_map.rs`, which is based on [MC2MT](https://github.com/rollerozxa/MC2MT). Luanti support is still experimental.
 
-When a chunk is needed but hasn't been modified, this creates a minimal valid chunk with grass blocks at Y=-62.
+## Tiles and merging
 
-### Minecraft NBT Format
+Large Java areas aren't built in one editor. The area is split into tiles of 512 × 512 blocks (one Minecraft region each), and every tile gets its own `WorldEditor` with a 64 block halo around it, so a building whose centre is in the tile can still be built completely even if it sticks out a bit. After a tile is done, its blocks are merged into the main editor:
 
-The system implements Minecraft's Anvil format, which uses NBT (Named Binary Tag):
+- inside the tile's own bounds, the tile's blocks always win
+- in the halo, they're only written where the target is still air
 
-#### Chunk Structure
-```rust
-struct Chunk {
-    sections: Vec<Section>,
-    x_pos: i32,
-    z_pos: i32,
-    is_light_on: u8,
-    other: FnvHashMap<String, Value>,
-}
-```
+Bedrock and Luanti use the sequential path for now. The details are on the [Codebase Architecture & Workflow](Codebase-Architecture-&-Workflow#4-generating-the-world) page.
 
-#### Section Structure
-```rust
-struct Section {
-    block_states: Blockstates,
-    y: i8,
-    other: FnvHashMap<String, Value>,
-}
-```
+## Streaming to disk
 
-#### Blockstates Structure
-```rust
-struct Blockstates {
-    palette: Vec<PaletteItem>,
-    data: Option<LongArray>,
-    other: FnvHashMap<String, Value>,
-}
-```
+Holding a whole city in memory doesn't scale, so finished regions are written as early as possible. A region is flushed once its own tile and its eight neighbours are merged, since nothing can write into it after that. The world style (winter, ruins) is applied to it, it's saved, fed to the map preview and the Voxy builder, and then evicted from memory. Writes to an evicted region are dropped, so nothing can bring it back half empty.
 
-#### Palette Item Structure
-```rust
-struct PaletteItem {
-    name: String,
-    properties: Option<Value>,
-}
-```
+Regions that a later step still needs stay in memory until that step is done, e.g. a region a 3D model is placed into after the tile loop, or the region with the spawn point (for the map item). Setting the environment variable `ARNIS_STREAM_TO_DISK=0` keeps the whole world in memory instead, which is mostly useful for debugging.
 
-### Memory Optimization
+## World styles
 
-The system uses several optimization techniques:
+`style.rs` applies *winter* and *post-apocalyptic* to each finished region just before it's written. Because they work on the final blocks, they reach everything that was placed before: trees, roofs, landmarks and 3D models. Winter puts snow on everything snow can rest on and freezes water from the shores. Post-apocalyptic breaks buildings open from the footprints it gets, throws rubble into the streets, lets moss and vines climb the walls and turns the lights off.
 
-1. **FnvHashMap**: Faster than standard HashMap for integer keys
-2. **Lazy Chunk Creation**: Chunks are only created when needed
-3. **Efficient Bit Packing**: Block data uses the minimum required bits per block
-4. **Parallel Processing**: Region saving happens in parallel using `rayon`
+## Bounds
 
-## Coordinate Handling
-
-The coordinate system follows Minecraft's conventions:
-
-- X-axis: East-West (increasing east)
-- Y-axis: Up-Down (increasing up)
-- Z-axis: North-South (increasing south)
-
-Coordinates are transformed through multiple steps:
-
-1. **Region Coordinates**: Division by 32 chunks (512 blocks)
-   ```rust
-   region_x = chunk_x >> 5; // Divide by 32
-   region_z = chunk_z >> 5; // Divide by 32
-   ```
-
-2. **Chunk Coordinates**: Division by 16 blocks
-   ```rust
-   chunk_x = x >> 4; // Divide by 16
-   chunk_z = z >> 4; // Divide by 16
-   ```
-
-3. **Local Coordinates**: Modulo 16 operation
-   ```rust
-   local_x = x & 15; // x % 16
-   local_z = z & 15; // z % 16
-   ```
-
-4. **Section Y Index**: Division by 16 blocks
-   ```rust
-   section_idx = (y >> 4).try_into().unwrap(); // Divide by 16
-   ```
-
-5. **Local Y Coordinate**: Y modulo 16
-   ```rust
-   local_y = (y & 15).try_into().unwrap(); // y % 16
-   ```
-
-## Performance Considerations
-
-1. **Batch Operations**: `fill_blocks` is more efficient than multiple `set_block` calls
-2. **Memory Footprint**: The system stores only modified chunks and sections
-3. **Parallel Processing**: Region saving uses parallel processing to speed up serialization
-4. **Progress Reporting**: Regular progress reports are provided via the `emit_gui_progress_update` function
-5. **Collision Avoidance**: Block placement uses a check-before-set pattern to avoid unnecessary overrides
-
-## Limitations and Edge Cases
-
-1. **Memory Usage**: Very large areas may consume significant memory
-2. **Block Entity Support**: Currently limited to signs; complex block entities like chests require special handling
-3. **Light Calculation**: Lighting data is not calculated automatically (set to 0)
-4. **World Border**: Blocks outside the defined bounding box are silently ignored
-
-## Integration with Element Processors
-
-Element processors use the WorldEditor to place blocks by:
-
-1. Receiving a mutable reference to WorldEditor: `&mut WorldEditor`
-2. Using ground-relative placement with `set_block(block, x, y, z, ...)` or area-filling with `fill_blocks(...)`
-3. Checking for existing blocks before placement with `check_for_block(...)`
-
-## Error Handling
-
-The system uses Rust's built-in error handling:
-
-1. **I/O Errors**: Wrapped in `expect()` to terminate with an error message
-2. **Conversion Errors**: Handled with `try_into().unwrap()` for predictable numeric conversions
-3. **Bound Checking**: Implemented via the `xzbbox.contains()` method to silently ignore out-of-bounds blocks
-
-## Example Usage
-
-```rust
-// Create a WorldEditor for a specific region directory and bounding box
-let mut editor = WorldEditor::new("./world/region", &xzbbox);
-
-// Set ground data for terrain-relative placement
-editor.set_ground(&ground);
-
-// Place blocks (relative to ground)
-editor.set_block(STONE, 100, 1, 200, None, None); // Stone 1 block above ground at (100, 200)
-editor.set_block(GRASS_BLOCK, 100, 2, 200, None, None); // Grass 2 blocks above ground
-
-// Fill a cuboid area
-editor.fill_blocks(
-    STONE, 
-    100, 1, 200, // Start coordinates
-    110, 5, 210, // End coordinates
-    None, None
-);
-
-// Place a sign
-editor.set_sign(
-    "Welcome".to_string(),
-    "to".to_string(),
-    "Arnis".to_string(),
-    "World!".to_string(),
-    100, 6, 200,
-    0 // Rotation
-);
-
-// Save the world to disk
-editor.save();
-```
-
-## Conclusion
-
-The `WorldEditor` system provides a comprehensive interface for Minecraft world manipulation. It abstracts away the complexity of Minecraft's format while offering an efficient, memory-optimized solution for large-scale terrain generation. By handling coordinate transformations, block collision rules, and serialization details, it allows element processors to focus solely on their specific rendering logic.
+The editor ignores every write outside the area's bounding box. The vertical limits are process-wide and set once per run with `set_world_bounds`: Y -64 to 319 for a normal Java world, and much more with the extended build height. See [Ground Generation](Ground-Generation#build-height) for how the terrain is fitted into that range.
