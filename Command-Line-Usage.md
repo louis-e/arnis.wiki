@@ -31,8 +31,8 @@ Most flags are simple switches (`--caves`, `--bedrock`). Settings that are on by
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--bbox` | | Area to generate as `min_lat,min_lng,max_lat,max_lng`. Required, unless `--file` gives a local OSM file to read the area from. Below scale 0.3 and on the Moon or Mars no OSM data is loaded, so there it's always required. |
-| `--file` | | Read the OSM data from a local file instead of downloading it. Overpass JSON as well as `.osm`/`.xml` files work (no PBF). Without `--bbox`, the area comes from the file's `<bounds>` element, or else from the extent of its nodes. |
-| `--save-json-file` | | Save the OSM data the run uses to a file as Overpass JSON, e.g. to generate the same area again later with `--file`. From Overpass that's the raw response, from the tile archive the data as Arnis got it. Can't be combined with `--file`. |
+| `--file` | | Read the OSM data from a local file instead of downloading it. Overpass JSON as well as `.osm`/`.xml` files work (no PBF). Without `--bbox`, the area comes from the file's bounds (`<bounds>` in OSM XML, or the area a `--save-json-file` run asked for), or else from the extent of its nodes. |
+| `--save-json-file` | | Save the OSM data the run uses to a file as Overpass JSON, together with the area, e.g. to generate the same area again later with `--file`. Can't be combined with `--file`. |
 | `--spawn-lat`, `--spawn-lng` | | Spawn point. Both have to be given and it has to be inside the area. Without it, Java worlds spawn at the corner of the area. |
 
 ## Output
