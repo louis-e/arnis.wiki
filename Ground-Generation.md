@@ -105,7 +105,7 @@ After that, `ground_decoration.rs` scatters plant patches the way Minecraft deco
 
 ### Water depth
 
-OSM water areas are dug out by their [element processor](Element-Processors). Water that only comes from the land cover is carved in `water_depth.rs`: the depth follows the distance from the shore, up to 6 blocks for wide water, with a sandy shallow zone, a bed of gravel, clay and sand, small dunes, and seagrass and kelp in deeper water.
+All water gets its depth from `water_depth.rs`, OSM water too, because the OSM water override (see above) puts it into the land cover first. The depth follows the distance from the shore, up to 6 blocks for wide water, with a sandy shallow zone, a bed of gravel, clay and sand, small dunes, and seagrass and kelp in deeper water. OSM water areas are dug out by their [element processor](Element-Processors), which also sets the water level, and a last pass carves the water that only comes from the land cover.
 
 ### Biomes
 
