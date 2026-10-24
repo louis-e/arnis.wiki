@@ -83,7 +83,7 @@ Most flags are simple switches (`--caves`, `--bedrock`). Settings that are on by
 | `--gamemode` | creative | `survival`, `creative` or `spectator`. |
 | `--world-time` | 6000 | Time of day in ticks: 0 = dawn, 6000 = noon, 18000 = midnight. Moon and Mars worlds start at midnight unless you set it. |
 | `--world-type` | void | What Minecraft generates around the area: `void` or `flat`. Java only. |
-| `--map-item` | true | Give the player a locked map of the whole world. Java only. |
+| `--map-item` | true | Give the player a map. On Java it's a locked map of the whole world, on Bedrock the game's own starting map. |
 
 ## Building facades
 

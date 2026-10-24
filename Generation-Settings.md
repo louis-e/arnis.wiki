@@ -13,7 +13,7 @@ How the world plays when you first join it.
 | Game Mode | Survival, Creative (default) or Spectator. | `--gamemode` |
 | World Time | Time of day the world starts at. Default is noon. | `--world-time` (in ticks: 0 = dawn, 6000 = noon, 18000 = midnight) |
 | World Type | What lies past the edge of your area: *Void* (default, the area is an island in the void) or *Flat* (a superflat grass plain at the area's ground level). Java only. | `--world-type void\|flat` |
-| World Map Item | You start with a locked map item that shows the whole area. On by default. Java only. | `--map-item false` turns it off |
+| World Map Item | You start with a map. On Java it's a locked map item that shows the whole area, on Bedrock the game's own starting map. On by default. | `--map-item false` turns it off |
 | Custom World Name | Lets you name the next Java world yourself with the pencil next to the Start button, instead of the default "Arnis World N". | GUI only (see `--world-name` for One World) |
 | One World | Every area you generate is added to one persistent Java world at its real position. Explained on the [One World](One-World) page. | `--one-world` |
 
