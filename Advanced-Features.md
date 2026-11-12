@@ -16,7 +16,7 @@ A few of the settings are marked as experimental in the app. They work, but they
 
 Normally Arnis builds your whole selection in one run. That's the fastest way for a town or a city district, but the memory it needs grows with the area: 200 km² of Berlin take about 5 GB of RAM.
 
-With *Parallel cells* the selection is cut into cells instead. A cell is a square of up to 8 × 8 region files (4096 blocks per side, almost 17 km² at scale 1). Every cell is built by its own Arnis process, and a few of them run at the same time. Only the cells that are being built take up memory, so your RAM no longer limits how big the world can get. A job that gets interrupted also isn't lost, it continues with the cells that are still missing.
+With *Parallel cells* the selection is cut into cells instead. A cell is a square of up to 8 × 8 region files (4096 blocks per side, almost 17 km² at scale 1). Every cell is built by its own Arnis process, and a few of them run at the same time. Only the cells that are being built take up memory, so your RAM no longer limits how big the world can get. (*Region Download* is the exception for now: every cell reads the extract of the whole selection.) A job that gets interrupted also isn't lost, it continues with the cells that are still missing.
 
 Cells always go into a [One World](One-World). That makes them Java only and Earth only, and the limitations listed on the One World page apply here too.
 
@@ -49,7 +49,7 @@ The command line calls the cells "pieces". If the job gets interrupted, run the 
 
 That depends on the area and on your computer. Small areas are faster in one run, because every cell has to start its own process and also builds a strip of its neighbours (32 blocks on each side), so that roads and buildings on the seams fit together. From about 100 km² on, cells are at least as fast and need a lot less memory. On a laptop with 10 cores, 200 km² of Berlin took about 85 seconds and 5.2 GB of RAM in one run, and about 80 seconds and 3 GB in cells.
 
-That's why *Auto* for both the workers and the cell size builds anything under 100 km² in one run, unless your computer doesn't have the memory for that. If you pick a number for either of them, you always get cells.
+That's why *Auto* for both the workers and the cell size builds anything under 100 km² in one run, unless your computer doesn't have the memory for that. If you pick a number for either of them, you always get cells. The same goes for *Snap*, *Margin Regions*, *Build Order*, *Skip Built Cells*, *Stitch Map* and a drawn outline: they only make sense with cells, so they keep them.
 
 ### Settings
 
@@ -57,15 +57,15 @@ These are under *Settings > Large Worlds*.
 
 | Setting | What it does | CLI |
 | --- | --- | --- |
-| Parallel cells | Builds the selection in cells, this many at a time. *Auto* picks 2 to 6 from your free RAM and CPU cores. | `--one-world-workers auto\|N` |
+| Parallel cells | Builds the selection in cells, this many at a time. *Auto* picks up to 6 from your free RAM and CPU cores, and just one on a small machine. | `--one-world-workers auto\|N` |
 | Cell Size | Largest cell, in regions per side: 2, 4 or 8 (default). *Auto* also uses 12 or 16 if there's enough memory, and smaller ones if there isn't. | `--unit-regions auto\|N` |
 | Snap to Cells | How the selection meets the cell grid. *Off* builds it as drawn. *Cover* grows it to whole cells, *Fit* shrinks it to the whole cells inside. *Merge* keeps the edges, but folds a strip thinner than a quarter region into the cell next to it. | `--snap-regions cover\|fit\|merge` |
 | Margin Regions | A ring of 0 to 4 extra regions (512 blocks each) around the selection. | `--margin-regions` |
 | Build Order | Which cells are built first: from the centre outwards (default) or from one side. | `--piece-order centre\|west\|east\|north\|south` |
 | Skip Built Cells | Leaves out the cells that are already completely in the world, e.g. from an earlier job that covered part of this one. | `--skip-built` |
 | Stitch Map Item | Redraws the map in your hotbar over all cells once the job is done. Without it, the map only shows the first cell. | `--stitch-map` |
-| Memory budget | How much memory the job may plan with, in MB. Left empty, Arnis measures the free RAM. | `--ram-budget-mb` |
-| Threads | Number of worker threads. Left empty, Arnis uses 90% of the cores. | `--threads` |
+| Memory budget | How much memory the job may plan with, in MB. Left empty, Arnis goes by the RAM of your computer. With *Cell Size* on *Auto* a smaller budget also means smaller cells. | `--ram-budget-mb` |
+| Threads | Number of worker threads. Left empty, Arnis uses 90% of the cores. With cells that's per cell. | `--threads` |
 | World Origin | Latitude and longitude of block 0,0 for a One World that's created by this run, instead of the centre of the selection. | `--origin LAT,LON` |
 | Show Map Stretch | Shows how much the map is stretched at your selection compared to the world's origin. A One World uses one Web Mercator frame, so far north or south of the origin the ground gets wider than it's tall. Up to 5% is fine. | GUI only |
 
@@ -81,7 +81,7 @@ Where the map data comes from, and a way to download everything before a run. Mo
 | --- | --- | --- |
 | Download Plan | Shows which data the selected area needs with the current settings and how much of it is already on your disk. *Download now* fetches the rest without generating a world. | `--prewarm` |
 | Offline Mode | Never uses the network. If something is missing from the caches, the run stops and lists what it needs. | `--offline` |
-| Overpass Server | Your own Overpass instance. The tile archive is still read first, and this server is asked where the archive has no data. | `--overpass-url` |
+| Overpass Server | Your own Overpass instance. The tile archive is still read first. This server takes over when the archive can't be read or is turned off. | `--overpass-url` |
 | OSM Data Source | *Default* reads the Arnis tile archive. *Region Download* (experimental) downloads the smallest [Geofabrik](https://download.geofabrik.de) extract that holds your area and cuts the area out of it on your computer. *Local Archive* (experimental) reads a folder of tiles that were baked on your computer. | `--osm-pbf geofabrik`, `--osm-tiles-url` |
 | Extract URL | Picks the Geofabrik extract for *Region Download* yourself. | `--osm-pbf-url` |
 
@@ -121,7 +121,7 @@ Smaller options for the look of the world. All of them are off or on their defau
 | Custom Tree Folder | A folder with your own tree schematics, laid out like the bundled tree packs. `--export-tree-packs FOLDER` writes the bundled ones out as a starting point. Experimental. | `--tree-pack-dir` |
 | Custom Trees | *Add* mixes your trees in with the built-in ones, *Replace* uses only yours wherever the folder has any. | `--tree-pack-mode add\|replace` |
 
-*Rocks* and *Bushes* themselves aren't behind the Advanced switch. They're regular settings under *Terrain & Nature* and scatter small rocks and bushes over open grassland and fields (`--rocks`, `--bushes`).
+*Rocks* and *Bushes* themselves aren't behind the Advanced switch. They're regular settings under *Terrain & Nature* and are on by default. They scatter small rocks and bushes over open grassland and fields, and stay away from built-up land, so towns keep their lawns and gardens clear. Turn them off in the settings or with `--rocks false` and `--bushes false`.
 
 ### Caves
 
@@ -164,4 +164,4 @@ A few more flags came over from Meld that have no setting in the app. Most of th
 
 ## How a job in cells is stored
 
-A One World that was built in cells has a folder `arnis_one_world/jobs` in its world folder. It holds the plan of each job, which cells are done and the log of every cell, and it's what lets a job continue after an interruption. Once a job is finished, its entry is removed.
+A One World that was built in cells has a folder `arnis_one_world/jobs` in its world folder. It holds the plan of each job, which cells are done and the log of every cell, and it's what lets a job continue after an interruption. Once every cell of a job is built, its folder is removed.
