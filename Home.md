@@ -10,6 +10,7 @@ The [README](https://github.com/louis-e/arnis#readme) gives you a quick overview
 - [Generation Settings](Generation-Settings): every setting in the app and what it does
 - [Command Line Usage](Command-Line-Usage): running Arnis without the GUI, with all flags
 - [One World](One-World): one persistent world that grows with every area you generate
+- [Advanced Features](Advanced-Features): building very large worlds in cells, working offline and fine tuning
 - [Gameplay Extras](Gameplay-Extras): moving vehicles, traffic lights, discoveries, the zombie outbreak and more
 - [Building Facades](Building-Facades): photo textures on building walls
 - [FAQ](FAQ): common questions and problems

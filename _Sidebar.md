@@ -5,6 +5,7 @@
 - [Generation Settings](Generation-Settings)
 - [Command Line Usage](Command-Line-Usage)
 - [One World](One-World)
+- [Advanced Features](Advanced-Features)
 - [Gameplay Extras](Gameplay-Extras)
 - [Building Facades](Building-Facades)
 - [FAQ](FAQ)
